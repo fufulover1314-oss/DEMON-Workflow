@@ -1,0 +1,46 @@
+{
+  "schema_version": 2,
+  "character_id": "your_character_id",
+  "default_preset": "c01",
+  "headrub_preset": "c14",
+  "ui_title": "16 套角色专属原作表情（Stage 0 全网挖掘模板）",
+  "mouth_ui": [
+    { "id": "mouth_closed", "label": "平静闭嘴" },
+    { "id": "mouth_smile", "label": "温柔浅笑" },
+    { "id": "mouth_parted", "label": "微张过渡" },
+    { "id": "mouth_small_o", "label": "惊讶小O" },
+    { "id": "mouth_open_soft", "label": "自然说话" },
+    { "id": "mouth_open_happy", "label": "开心大笑" },
+    { "id": "mouth_open_shout", "label": "大喊/哭喊" }
+  ],
+  "presets": {
+    "c01": {
+      "code": "C01",
+      "label": "默认平静",
+      "desc": "角色日常默认神态（启用实时分眼视线追踪与自然眨眼）",
+      "speechTone": "neutral",
+      "mouth": "mouth_closed",
+      "overlay": null,
+      "blinkable": true,
+      "shiver": 0.0,
+      "browLY": 0, "browRY": 0, "browLRot": 0, "browRRot": 0, "browLCurve": 0, "browRCurve": 0,
+      "eyeSquint": 0, "happyEye": 0, "closedHappy": 0, "closedCalm": 0,
+      "irisScale": 1.0, "eyeSparkle": 0.18, "blush": 0.0, "blushLines": 0.0, "tears": 0.0, "sweat": 0.0,
+      "gazeAvertX": 0, "gazeAvertY": 0, "headTilt": 0.0, "headPitch": 0.0
+    },
+    "c02": {
+      "code": "C02",
+      "label": "招牌得意",
+      "desc": "填入 Stage 0 挖掘到的该角色标志性得意/反差表情及触发语境",
+      "speechTone": "happy",
+      "mouth": "mouth_smile",
+      "overlay": "assets/expressions/expr_upper_c02.png",
+      "blinkable": true,
+      "shiver": 0.0,
+      "browLY": 0, "browRY": 0, "browLRot": 0, "browRRot": 0, "browLCurve": 0, "browRCurve": 0,
+      "eyeSquint": 0, "happyEye": 0, "closedHappy": 0, "closedCalm": 0,
+      "irisScale": 1.0, "eyeSparkle": 0, "blush": 0, "blushLines": 0, "tears": 0, "sweat": 0,
+      "gazeAvertX": 0, "gazeAvertY": 0, "headTilt": 0.04, "headPitch": -0.08
+    }
+  }
+}

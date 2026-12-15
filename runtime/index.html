@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEMON-Workflow V2 · 2K WebGL2 Zero-Detachment AI Companion</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">V2 WebGL2 ArtMesh</span>
+      <h1 id="char-title">加载中…</h1>
+      <span id="rig-meta" class="meta-sub"></span>
+    </div>
+    <div class="controls">
+      <select id="sel-char" title="零代码切换 2K WebGL2 角色"></select>
+      <select id="sel-light" title="WebGL2 动态光影预设">
+        <option value="moonlight">光影：冷月星辉</option>
+        <option value="gothic">光影：哥特绯红</option>
+        <option value="sunset">光影：黄昏暖金</option>
+        <option value="daylight">光影：清透日间</option>
+        <option value="cursor">光影：鼠标追光</option>
+      </select>
+      <button id="btn-wire" class="btn">显示网格线框</button>
+      <button id="btn-demo-talk" class="btn accent">测试 8 口型说话</button>
+      <span id="fps-pill" class="pill">-- FPS</span>
+      <span id="state-pill" class="pill">E01 · 淡然平静</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section id="stage-wrap" class="stage-wrap">
+      <canvas id="stage-canvas"></canvas>
+      <div id="speech-bubble" class="speech-bubble hidden">
+        <div id="speech-name" class="speech-name"></div>
+        <div id="speech-text" class="speech-text"></div>
+      </div>
+      <div class="stage-hint">移动鼠标体验 2.5D 转头/视线/3级发丝与耳饰物理；按住头顶来回揉头发可触发闭眼享受与 DeepSeek 实时回应！</div>
+    </section>
+
+    <aside class="panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>AI 大脑对话 & 语音（DeepSeek + VOICEVOX）</h2>
+          <div class="status-pills">
+            <span id="brain-pill" class="pill ok">检测中…</span>
+            <span id="bond-pill" class="pill">♥ 羁绊 20</span>
+          </div>
+        </div>
+        <div class="voice-bar">
+          <select id="sel-voice">
+            <option value="edge_tts">语音：中文 Edge-TTS</option>
+            <option value="ja_voicevox">语音：日语 VOICEVOX（自动启动）</option>
+            <option value="mute">语音：静音（仅口型）</option>
+          </select>
+          <button id="btn-mic" class="btn">🎤 语音聊天</button>
+          <button id="btn-pat" class="btn">摸头</button>
+          <button id="btn-poke" class="btn">戳一戳</button>
+          <button id="btn-reset-mem" class="btn small">清记忆</button>
+        </div>
+        <div id="chat-log" class="chat-log"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" type="text" placeholder="输入想说的话，或点击右侧语音聊天…" autocomplete="off" />
+          <button id="btn-send" type="submit" class="btn accent">发送</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 id="expr-title">16 套角色专属原作表情（Stage 0 全网挖掘 · 零 Emoji）</h2>
+        <div id="expr-grid" class="expr-grid"></div>
+      </div>
+
+      <div class="card">
+        <h2>原画级透明口型手动检验（自动 3 频段共振峰联动）</h2>
+        <div id="mouth-grid" class="mouth-grid"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="v2_engine.js"></script>
+</body>
+</html>

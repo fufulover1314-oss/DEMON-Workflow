@@ -1,0 +1,544 @@
+"""
+DEMON Workflow · Unified End-to-End 2.5D Character Production CLI & Beginner Wizard
+
+Subcommands:
+  inspect-source   Batch-check portrait resolution, background whiteness, and format
+  prep-source      Normalize single image or folder to pure-white RGB PNGs for See-through
+  auto-layer       Invoke local NVIDIA See-through inference OR print guided online Space instructions
+  repair-psd       Clean noise, fix facial Z-order, normalize L/R layers, detect/recover dropped headwear
+  build-pack       Build Unified Character Pack v1 (auto anchors, auto framing, SHA-256 manifest)
+  validate-pack    Verify schema, PNG RGBA format, SHA-256 integrity, and optional public-safety gate
+  run-from-psd     One-shot pipeline: repair-psd -> build-pack -> validate-pack
+  compile-v2       Compile repaired PSD into V2.5 2K WebGL2 ArtMesh character + Stage-0 anchor
+  gen-stage0-kit   Generate copy-paste Stage-0 prompts for DeepSeek, Doubao/Jimeng, Gemini Web & GPT
+  patch-expressions Align Stage-0 2x2 or single-image expressions (.png/.jpg/.webp) into overlays & mouths
+  serve            Launch standalone V2.5 WebGL2 + AI Companion server on 127.0.0.1
+  preview          Alias for `serve` (auto-compiles v1 PSD packs if needed)
+  wizard           Beginner-friendly interactive Chinese CLI walkthrough (Domestic & Global Web routes)
+"""
+
+from __future__ import annotations
+
+import argparse
+import http.server
+import json
+import os
+import shutil
+import socketserver
+import subprocess
+import sys
+import webbrowser
+from pathlib import Path
+
+# Ensure sibling modules resolve cleanly regardless of CWD
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+from pack_builder import build_character_pack  # noqa: E402
+from pack_validator import validate_character_pack  # noqa: E402
+from seethrough_psd_repair import repair_seethrough_psd  # noqa: E402
+from source_prep import batch_prepare, collect_images, inspect_image  # noqa: E402
+
+
+def cmd_inspect_source(args: argparse.Namespace) -> int:
+    imgs = collect_images(Path(args.input))
+    if not imgs:
+        print(json.dumps({"ok": False, "error": f"No supported images found at {args.input}"}, ensure_ascii=False, indent=2))
+        return 1
+    items = [inspect_image(p) for p in imgs]
+    ok_all = all(i.get("ok") for i in items)
+    print(json.dumps({"ok": ok_all, "count": len(items), "items": items}, ensure_ascii=False, indent=2))
+    return 0 if ok_all else 1
+
+
+def cmd_prep_source(args: argparse.Namespace) -> int:
+    res = batch_prepare(Path(args.input), Path(args.out_dir), max_side=args.max_side)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0 if res["count"] > 0 and res["ok_count"] == res["count"] else 1
+
+
+def cmd_auto_layer(args: argparse.Namespace) -> int:
+    src = Path(args.src)
+    out_dir = Path(args.out_dir)
+    if not src.exists():
+        print(f"[ERROR] Source path does not exist: {src}", file=sys.stderr)
+        return 1
+
+    if args.mode == "local":
+        st_dir = Path(args.seethrough_dir) if args.seethrough_dir else None
+        script = (st_dir / "inference_psd.py") if st_dir else None
+        if not script or not script.is_file():
+            print(
+                "[ERROR] --mode local requires --seethrough-dir pointing to a cloned shitagaki-lab/see-through repo "
+                "with CUDA-enabled PyTorch and downloaded LayerDiff3D/Marigold weights.",
+                file=sys.stderr,
+            )
+            return 2
+        out_dir.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            sys.executable,
+            str(script),
+            "--srcp", str(src),
+            "--save_dir", str(out_dir),
+            "--resolution", str(args.resolution),
+            "--save_to_psd",
+            "--tblr_split",
+        ]
+        print("[INFO] Launching local See-through inference:", " ".join(cmd))
+        return subprocess.call(cmd, cwd=str(st_dir))
+
+    # Guided online mode (honest manual bridge for non-CUDA GPUs such as Intel Arc / CPU-only laptops)
+    prep_res = batch_prepare(src, out_dir / "prepared_inputs", max_side=1600)
+    guide = {
+        "mode": "online-guide",
+        "reason": "See-through local inference requires an NVIDIA CUDA GPU (>=16 GB VRAM). On Intel Arc / AMD / CPU machines, use the official online demo.",
+        "prepared_inputs": [i.get("prepared_file") for i in prep_res.get("items", []) if i.get("ok")],
+        "online_demos": [
+            "https://www.modelscope.cn/studios/ljsabc/See-Through  (推荐：国内访问稳定，登录免费使用)",
+            "https://huggingface.co/spaces/24yearsold/see-through-demo  (官方 HuggingFace ZeroGPU，建议登录账号)"
+        ],
+        "manual_steps": [
+            "1. 确认你拥有该立绘的合法使用权限（切勿上传涉密或禁止外传的素材）。",
+            "2. 打开上述在线演示页，上传 prepared_inputs/ 中的纯白底 PNG，勾选左右拆分（L/R split），运行约 2-3 分钟。",
+            "3. 下载生成的 .psd 文件后，执行：python tools/demon_workflow.py run-from-psd --psd <下载的PSD> --src <原图PNG> --out-dir <输出目录> --id <角色ID> --name-zh <中文名> --name-en <英文名>"
+        ],
+    }
+    print(json.dumps(guide, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_repair_psd(args: argparse.Namespace) -> int:
+    try:
+        res = repair_seethrough_psd(
+            Path(args.psd),
+            Path(args.out),
+            src_image=Path(args.src) if args.src else None,
+            merge_lr_for_anime25d=not args.no_merge_lr,
+            recover_headwear=args.recover_headwear,
+            diag_dir=Path(args.diag_dir) if args.diag_dir else None,
+            export_layers_dir=Path(args.export_layers_dir) if args.export_layers_dir else None,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+
+def cmd_build_pack(args: argparse.Namespace) -> int:
+    res = build_character_pack(
+        Path(args.psd),
+        Path(args.out_dir),
+        character_id=args.id,
+        name_zh=args.name_zh,
+        name_en=args.name_en,
+        name_ja=args.name_ja,
+        redistributable=args.redistributable,
+        asset_license=args.license,
+        attribution=args.attribution,
+        source_note=args.source_note,
+        profile_json=Path(args.profile_json) if args.profile_json else None,
+        voice_json=Path(args.voice_json) if args.voice_json else None,
+        anime25d_rig_json=Path(args.rig_json) if args.rig_json else None,
+        include_psd_copy=args.include_psd,
+    )
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_validate_pack(args: argparse.Namespace) -> int:
+    res = validate_character_pack(Path(args.pack_dir), require_public_safe=args.require_public_safe)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0 if res["ok"] else 1
+
+
+def cmd_run_from_psd(args: argparse.Namespace) -> int:
+    work_dir = Path(args.work_dir)
+    pack_dir = Path(args.out_dir)
+    repaired_psd = work_dir / f"{args.id}_repaired.psd"
+    diag_dir = work_dir / "diagnostics"
+
+    repair_res = repair_seethrough_psd(
+        Path(args.psd),
+        repaired_psd,
+        src_image=Path(args.src) if args.src else None,
+        merge_lr_for_anime25d=True,
+        recover_headwear=args.recover_headwear,
+        diag_dir=diag_dir,
+    )
+    pack_res = build_character_pack(
+        repaired_psd,
+        pack_dir,
+        character_id=args.id,
+        name_zh=args.name_zh,
+        name_en=args.name_en,
+        name_ja=args.name_ja,
+        redistributable=args.redistributable,
+        asset_license=args.license,
+        attribution=args.attribution,
+        source_note=args.source_note or f"Built via demon_workflow run-from-psd from {Path(args.psd).name}",
+        profile_json=Path(args.profile_json) if args.profile_json else None,
+        voice_json=Path(args.voice_json) if args.voice_json else None,
+        anime25d_rig_json=Path(args.rig_json) if args.rig_json else None,
+        include_psd_copy=args.include_psd,
+    )
+    val_res = validate_character_pack(pack_dir, require_public_safe=args.require_public_safe)
+
+    summary = {
+        "ok": val_res["ok"],
+        "repaired_psd": str(repaired_psd),
+        "repair_summary": {
+            "raw_layers": repair_res["raw_layer_count"],
+            "output_layers": repair_res["output_layer_count"],
+            "noise_islands_removed": repair_res["noise_islands_removed"],
+            "dropped_regions_count": (repair_res.get("dropped_regions_report") or {}).get("dropped_region_count", 0),
+            "headwear_recovered": (repair_res.get("dropped_regions_report") or {}).get("headwear_recovered", False),
+        },
+        "pack_summary": pack_res,
+        "validation": val_res,
+        "next_steps": [
+            f"1. 可将 {repaired_psd} 直接拖入 https://852wa.github.io/Anime2.5DRig/ 进行 10 秒实时物理绑定与录制。",
+            f"2. 执行 `python tools/demon_workflow.py preview \"{pack_dir}\"` 即可在本地通用运行时预览角色包。"
+        ],
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0 if val_res["ok"] else 1
+
+
+def cmd_compile_v2(args: argparse.Namespace) -> int:
+    cmd = [
+        sys.executable, str(TOOLS_DIR / "v2_pack_compiler.py"),
+        "--psd", str(args.psd),
+        "--out-dir", str(args.out_dir),
+        "--id", args.id,
+        "--name-zh", args.name_zh,
+        "--name-en", args.name_en,
+        "--theme", args.theme,
+    ]
+    if args.profile_json:
+        cmd.extend(["--profile-json", str(args.profile_json)])
+    if args.voice_json:
+        cmd.extend(["--voice-json", str(args.voice_json)])
+    if args.no_esrgan:
+        cmd.append("--no-esrgan")
+    return subprocess.call(cmd)
+
+
+def cmd_gen_stage0_kit(args: argparse.Namespace) -> int:
+    cmd = [
+        sys.executable, str(TOOLS_DIR / "stage0_prompt_kit.py"),
+        "--char", args.char,
+        "--name-zh", args.name_zh,
+        "--name-en", args.name_en,
+    ]
+    if args.source_work:
+        cmd.extend(["--source-work", args.source_work])
+    if args.out_dir:
+        cmd.extend(["--out-dir", str(args.out_dir)])
+    if args.anchor_hint:
+        cmd.extend(["--anchor-hint", args.anchor_hint])
+    if args.auto_deepseek:
+        cmd.append("--auto-deepseek")
+    return subprocess.call(cmd)
+
+
+def cmd_patch_expressions(args: argparse.Namespace) -> int:
+    cmd = [
+        sys.executable, str(TOOLS_DIR / "v2_expression_patcher.py"),
+        "--char", args.char,
+        "--stage0-dir", str(args.stage0_dir),
+    ]
+    if args.char_dir:
+        cmd.extend(["--char-dir", str(args.char_dir)])
+    if args.skip_esrgan:
+        cmd.append("--skip-esrgan")
+    return subprocess.call(cmd)
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    srv = TOOLS_DIR.parent / "runtime" / "server.py"
+    if not srv.is_file():
+        print("[ERROR] runtime/server.py not found next to tools/.", file=sys.stderr)
+        return 1
+    port = args.port
+    url = f"http://{args.host}:{port}/" + (f"?char={args.char}" if args.char else "")
+    if args.open_browser:
+        webbrowser.open(url)
+    cmd = [sys.executable, str(srv), "--host", args.host, "--port", str(port)]
+    if args.voice_mode:
+        cmd.extend(["--voice-mode", args.voice_mode])
+    if args.mock:
+        cmd.append("--mock")
+    return subprocess.call(cmd)
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    pack_dir = Path(args.pack_dir).resolve()
+    target_char = args.char or ""
+    if (pack_dir / "character.json").is_file():
+        val = validate_character_pack(pack_dir)
+        if not val["ok"]:
+            print("[ERROR] Character Pack failed pre-import validation:", file=sys.stderr)
+            print(json.dumps(val, ensure_ascii=False, indent=2), file=sys.stderr)
+            return 1
+        char_meta = json.loads((pack_dir / "character.json").read_text(encoding="utf-8"))
+        cid = char_meta["character_id"]
+        rt_char_dir = TOOLS_DIR.parent / "runtime" / "characters" / cid
+        if cid == "open_mascot_aria" and (TOOLS_DIR.parent / "runtime" / "characters" / "aria" / "assets" / "rig_manifest.json").is_file():
+            target_char = target_char or "aria"
+        elif (rt_char_dir / "assets" / "rig_manifest.json").is_file():
+            target_char = target_char or cid
+        else:
+            # If the v1 pack bundles a PSD under source/*.psd, auto-compile it into a V2.5 WebGL2 preview character!
+            psds = sorted((pack_dir / "source").glob("*.psd")) if (pack_dir / "source").is_dir() else []
+            if psds:
+                disp = char_meta.get("display_name", {})
+                comp_cmd = [
+                    sys.executable, str(TOOLS_DIR / "v2_pack_compiler.py"),
+                    "--psd", str(psds[0]),
+                    "--out-dir", str(rt_char_dir),
+                    "--id", cid,
+                    "--name-zh", disp.get("zh", cid),
+                    "--name-en", disp.get("en", cid),
+                    "--no-esrgan",
+                ]
+                prof_p = pack_dir / char_meta.get("paths", {}).get("personality", "personality/character_profile.json")
+                voice_p = pack_dir / char_meta.get("paths", {}).get("voice", "voice/voice_config.json")
+                if prof_p.is_file():
+                    comp_cmd.extend(["--profile-json", str(prof_p)])
+                if voice_p.is_file():
+                    comp_cmd.extend(["--voice-json", str(voice_p)])
+                rc_comp = subprocess.call(comp_cmd)
+                if rc_comp != 0:
+                    return rc_comp
+                target_char = target_char or cid
+            else:
+                print(
+                    f"[ERROR] Pack '{cid}' has no compiled V2.5 WebGL2 rig and no source/*.psd to auto-compile. "
+                    "Run `python tools/demon_workflow.py compile-v2 --psd <repaired.psd> --out-dir runtime/characters/<id> ...` first.",
+                    file=sys.stderr,
+                )
+                return 1
+    elif (pack_dir / "assets" / "rig_manifest.json").is_file():
+        target_char = target_char or pack_dir.name
+
+    ns = argparse.Namespace(
+        host="127.0.0.1",
+        port=args.port,
+        char=target_char,
+        voice_mode=None,
+        mock=False,
+        open_browser=args.open_browser,
+    )
+    return cmd_serve(ns)
+
+
+def cmd_wizard(_args: argparse.Namespace) -> int:
+    print("=" * 68)
+    print("  DEMON-Workflow V2.5 · 2.5D 角色生产交互式向导（国内/海外通用版）")
+    print("=" * 68)
+    print("支持路线：")
+    print("  · 国内零翻墙：DeepSeek（网页/API）+ 豆包/即梦生图 + ModelScope 魔搭拆层")
+    print("  · 纯网页零 IDE：Gemini 网页版（Task/Nano Banana）或 ChatGPT + HF/魔搭")
+    print("  · 完整端到端：预处理 → PSD 修复 → V2.5 WebGL2 编译 → 原画表情注入 → 本地预览\n")
+
+    print("请选择当前进度：")
+    print("  [1] 只有一张原始立绘（执行纯白底预处理 + 打印魔搭/HF 拆层指引 + 生成 DeepSeek/豆包/Gemini 提示词包）")
+    print("  [2] 已拿到 See-through 导出的 .psd（一键修复 + 编译 V2.5 WebGL2 骨架 + 生成 Stage 0 锚点与提示词包）")
+    print("  [3] 已用豆包/即梦/Gemini/GPT 生成表情图（自动对齐编译并写入 expressions_rig.json）")
+    print("  [4] 直接启动本地 V2.5 WebGL2 运行时预览角色")
+    mode = input("请输入选项 (1/2/3/4): ").strip()
+
+    if mode == "1":
+        src = input("请输入原始立绘图片路径: ").strip().strip('"')
+        cid = input("请输入英文角色 ID（小写字母/数字/下划线，如 my_char）: ").strip()
+        nzh = input("请输入角色中文名: ").strip()
+        nen = input("请输入角色英文名: ").strip()
+        work_title = input("（可选）作品名称（如 葬送的芙莉莲，直接回车跳过）: ").strip()
+        work_root = Path("./work") / cid
+        cmd_auto_layer(argparse.Namespace(src=src, out_dir=str(work_root / "seethrough"), mode="online-guide", seethrough_dir="", resolution=1280))
+        auto_ds = input("是否直接调用 .env 中的 DEEPSEEK_API_KEY 自动定制角色档案与表情提示词？(y/N): ").strip().lower() == "y"
+        return cmd_gen_stage0_kit(argparse.Namespace(
+            char=cid, name_zh=nzh, name_en=nen, source_work=work_title,
+            out_dir=str(work_root / "stage0_kit"), anchor_hint="", auto_deepseek=auto_ds,
+        ))
+
+    if mode == "2":
+        psd = input("请输入 See-through 导出的 raw.psd 路径: ").strip().strip('"')
+        src = input("（可选）请输入纯白底预处理原图路径（直接回车跳过）: ").strip().strip('"')
+        cid = input("请输入英文角色 ID（小写字母/数字/下划线，如 my_char）: ").strip()
+        nzh = input("请输入角色中文名: ").strip()
+        nen = input("请输入角色英文名: ").strip()
+        work_title = input("（可选）作品名称: ").strip()
+        rec = input("是否尝试自动找回面部上方丢失的皇冠/头饰？(y/N): ").strip().lower() == "y"
+        theme = input("光影主题 [moonlight / gothic / daylight]（默认 moonlight）: ").strip() or "moonlight"
+        work_root = Path("./work") / cid
+        rep_psd = work_root / f"{cid}_repaired.psd"
+        rc1 = cmd_repair_psd(argparse.Namespace(
+            psd=psd, out=str(rep_psd), src=src, no_merge_lr=False,
+            recover_headwear=rec, diag_dir=str(work_root / "diagnostics"), export_layers_dir="",
+        ))
+        if rc1 != 0:
+            return rc1
+        rt_out = TOOLS_DIR.parent / "runtime" / "characters" / cid
+        rc2 = cmd_compile_v2(argparse.Namespace(
+            psd=str(rep_psd), out_dir=str(rt_out), id=cid, name_zh=nzh, name_en=nen,
+            profile_json="", voice_json="", theme=theme, no_esrgan=False,
+        ))
+        if rc2 != 0:
+            return rc2
+        auto_ds = input("是否调用 .env 中的 DEEPSEEK_API_KEY 自动定制人设与豆包/Gemini 生图提示词？(y/N): ").strip().lower() == "y"
+        return cmd_gen_stage0_kit(argparse.Namespace(
+            char=cid, name_zh=nzh, name_en=nen, source_work=work_title,
+            out_dir=str(work_root / "stage0_kit"),
+            anchor_hint=str(rt_out / "stage0" / "face_anchor_512.png"),
+            auto_deepseek=auto_ds,
+        ))
+
+    if mode == "3":
+        cid = input("请输入已编译的角色 ID（如 my_char）: ").strip()
+        s0 = input(f"请输入存放豆包/Gemini/GPT 表情图的目录（默认 ./work/{cid}/stage0_expressions）: ").strip().strip('"') or f"./work/{cid}/stage0_expressions"
+        rc = cmd_patch_expressions(argparse.Namespace(char=cid, stage0_dir=s0, char_dir="", skip_esrgan=False))
+        if rc == 0 and input("表情已注入成功！是否立即启动浏览器预览？(Y/n): ").strip().lower() != "n":
+            return cmd_serve(argparse.Namespace(host="127.0.0.1", port=8766, char=cid, voice_mode=None, mock=False, open_browser=True))
+        return rc
+
+    cid = input("请输入要预览的角色 ID（默认 aria，直接回车）: ").strip() or "aria"
+    return cmd_serve(argparse.Namespace(host="127.0.0.1", port=8766, char=cid, voice_mode=None, mock=False, open_browser=True))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="demon_workflow", description="DEMON 2.5D Open Character Production Workflow CLI")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("inspect-source", help="Inspect single portrait or directory before auto-layering")
+    p.add_argument("input", help="Image file or directory")
+    p.set_defaults(func=cmd_inspect_source)
+
+    p = sub.add_parser("prep-source", help="Normalize portrait(s) to pure-white RGB PNGs for See-through")
+    p.add_argument("input", help="Image file or directory")
+    p.add_argument("--out-dir", required=True, help="Output directory")
+    p.add_argument("--max-side", type=int, default=1600, help="Max width/height in px (default 1600)")
+    p.set_defaults(func=cmd_prep_source)
+
+    p = sub.add_parser("auto-layer", help="Run local NVIDIA See-through OR prepare guided online Space input")
+    p.add_argument("--src", required=True, help="Source portrait image or folder")
+    p.add_argument("--out-dir", required=True, help="Output directory")
+    p.add_argument("--mode", choices=["online-guide", "local"], default="online-guide")
+    p.add_argument("--seethrough-dir", default="", help="Path to local cloned shitagaki-lab/see-through repo (--mode local)")
+    p.add_argument("--resolution", type=int, default=1280)
+    p.set_defaults(func=cmd_auto_layer)
+
+    p = sub.add_parser("repair-psd", help="Clean noise, fix facial Z-order, normalize L/R layers & recover headwear")
+    p.add_argument("--psd", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--src", default="")
+    p.add_argument("--no-merge-lr", action="store_true")
+    p.add_argument("--recover-headwear", action="store_true")
+    p.add_argument("--diag-dir", default="")
+    p.add_argument("--export-layers-dir", default="")
+    p.set_defaults(func=cmd_repair_psd)
+
+    p = sub.add_parser("build-pack", help="Build Unified Character Pack v1 from a repaired RGBA PSD")
+    p.add_argument("--psd", required=True)
+    p.add_argument("--out-dir", required=True)
+    p.add_argument("--id", required=True)
+    p.add_argument("--name-zh", required=True)
+    p.add_argument("--name-en", required=True)
+    p.add_argument("--name-ja", default="")
+    p.add_argument("--redistributable", action="store_true")
+    p.add_argument("--license", default="Private Local Use Only")
+    p.add_argument("--attribution", default="Original rights holders")
+    p.add_argument("--source-note", default="")
+    p.add_argument("--profile-json", default="")
+    p.add_argument("--voice-json", default="")
+    p.add_argument("--rig-json", default="")
+    p.add_argument("--include-psd", action="store_true")
+    p.set_defaults(func=cmd_build_pack)
+
+    p = sub.add_parser("validate-pack", help="Validate Character Pack schema, PNG RGBA format, and SHA-256 hashes")
+    p.add_argument("pack_dir")
+    p.add_argument("--require-public-safe", action="store_true")
+    p.set_defaults(func=cmd_validate_pack)
+
+    p = sub.add_parser("run-from-psd", help="One-shot pipeline: repair-psd -> build-pack -> validate-pack")
+    p.add_argument("--psd", required=True)
+    p.add_argument("--out-dir", required=True)
+    p.add_argument("--work-dir", required=True)
+    p.add_argument("--id", required=True)
+    p.add_argument("--name-zh", required=True)
+    p.add_argument("--name-en", required=True)
+    p.add_argument("--name-ja", default="")
+    p.add_argument("--src", default="")
+    p.add_argument("--recover-headwear", action="store_true")
+    p.add_argument("--redistributable", action="store_true")
+    p.add_argument("--license", default="Private Local Use Only")
+    p.add_argument("--attribution", default="Original rights holders")
+    p.add_argument("--source-note", default="")
+    p.add_argument("--profile-json", default="")
+    p.add_argument("--voice-json", default="")
+    p.add_argument("--rig-json", default="")
+    p.add_argument("--include-psd", action="store_true")
+    p.add_argument("--require-public-safe", action="store_true")
+    p.set_defaults(func=cmd_run_from_psd)
+
+    p = sub.add_parser("compile-v2", help="Compile repaired PSD into V2.5 2K WebGL2 ArtMesh character + Stage-0 anchor")
+    p.add_argument("--psd", required=True)
+    p.add_argument("--out-dir", required=True)
+    p.add_argument("--id", required=True)
+    p.add_argument("--name-zh", required=True)
+    p.add_argument("--name-en", required=True)
+    p.add_argument("--profile-json", default="")
+    p.add_argument("--voice-json", default="")
+    p.add_argument("--theme", choices=["moonlight", "gothic", "daylight"], default="moonlight")
+    p.add_argument("--no-esrgan", action="store_true")
+    p.set_defaults(func=cmd_compile_v2)
+
+    p = sub.add_parser("gen-stage0-kit", help="Generate copy-paste Stage-0 prompts for DeepSeek, Doubao/Jimeng, Gemini Web & GPT")
+    p.add_argument("--char", required=True)
+    p.add_argument("--name-zh", required=True)
+    p.add_argument("--name-en", required=True)
+    p.add_argument("--source-work", default="")
+    p.add_argument("--out-dir", default="")
+    p.add_argument("--anchor-hint", default="")
+    p.add_argument("--auto-deepseek", action="store_true")
+    p.set_defaults(func=cmd_gen_stage0_kit)
+
+    p = sub.add_parser("patch-expressions", help="Sub-pixel align Stage-0 2x2 or single-image expressions into upper-face overlays & mouths")
+    p.add_argument("--char", required=True)
+    p.add_argument("--stage0-dir", required=True)
+    p.add_argument("--char-dir", default="")
+    p.add_argument("--skip-esrgan", action="store_true")
+    p.set_defaults(func=cmd_patch_expressions)
+
+    p = sub.add_parser("serve", help="Launch standalone V2.5 WebGL2 + AI Companion server")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8766)
+    p.add_argument("--char", default="")
+    p.add_argument("--voice-mode", choices=["edge_tts", "ja_voicevox", "mute"], default=None)
+    p.add_argument("--mock", action="store_true")
+    p.add_argument("--open-browser", action="store_true")
+    p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("preview", help="Validate pack (if v1) and launch local V2.5 WebGL2 runtime server")
+    p.add_argument("pack_dir", nargs="?", default="examples/open_mascot_aria")
+    p.add_argument("--port", type=int, default=8766)
+    p.add_argument("--char", default="")
+    p.add_argument("--open-browser", action="store_true")
+    p.set_defaults(func=cmd_preview)
+
+    p = sub.add_parser("wizard", help="Launch beginner-friendly interactive Chinese CLI wizard")
+    p.set_defaults(func=cmd_wizard)
+
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

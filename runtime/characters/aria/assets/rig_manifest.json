@@ -1,0 +1,308 @@
+{
+  "schema_version": 2,
+  "character_id": "aria",
+  "display_name": {
+    "zh": "艾莉娅",
+    "en": "Aria"
+  },
+  "upscaler": "lanczos_fallback",
+  "canvas": {
+    "width": 1280,
+    "height": 1620
+  },
+  "face_rect": {
+    "x0": 450,
+    "y0": 517,
+    "w": 380,
+    "h": 445
+  },
+  "head_center": [
+    640,
+    736
+  ],
+  "chest_y": 1148,
+  "pivots": {
+    "neck": [
+      640,
+      965
+    ],
+    "body_bottom": [
+      640,
+      1619
+    ]
+  },
+  "cheeks": {
+    "L": [
+      560,
+      804
+    ],
+    "R": [
+      722,
+      804
+    ]
+  },
+  "brow_bounds": {
+    "L": {
+      "x0": 521,
+      "y0": 684,
+      "w": 92,
+      "h": 26,
+      "sign": -1
+    },
+    "R": {
+      "x0": 667,
+      "y0": 684,
+      "w": 92,
+      "h": 27,
+      "sign": 1
+    }
+  },
+  "eyes": {
+    "L": {
+      "center": [
+        567.5,
+        750.5
+      ],
+      "bbox": [
+        526,
+        723,
+        609,
+        778
+      ],
+      "upper_y": 723.0,
+      "lower_y": 778.0,
+      "blink_travel": 52.8,
+      "skin_rgb": [
+        255,
+        238,
+        228
+      ]
+    },
+    "R": {
+      "center": [
+        713.5,
+        750.5
+      ],
+      "bbox": [
+        672,
+        723,
+        755,
+        778
+      ],
+      "upper_y": 723.0,
+      "lower_y": 778.0,
+      "blink_travel": 52.8,
+      "skin_rgb": [
+        255,
+        238,
+        228
+      ]
+    }
+  },
+  "mouth": {
+    "box": [
+      592,
+      831,
+      96,
+      72
+    ],
+    "center": [
+      640,
+      856
+    ],
+    "visemes": {
+      "mouth_closed": "assets/layers/mouth_closed.png",
+      "mouth_smile": "assets/layers/mouth_smile.png",
+      "mouth_parted": "assets/layers/mouth_parted.png",
+      "mouth_small_o": "assets/layers/mouth_small_o.png",
+      "mouth_open_soft": "assets/layers/mouth_open_soft.png",
+      "mouth_open_happy": "assets/layers/mouth_open_happy.png",
+      "mouth_open_shout": "assets/layers/mouth_open_shout.png",
+      "mouth_grit": "assets/layers/mouth_grit.png"
+    }
+  },
+  "fx": {
+    "sweat": {
+      "path": "assets/layers/fx_sweat.png",
+      "box": [
+        508,
+        796,
+        32,
+        44
+      ]
+    },
+    "closed_eyes": {
+      "happy_L": "assets/layers/eye_closed_happy_L.png",
+      "happy_R": "assets/layers/eye_closed_happy_R.png",
+      "calm_L": "assets/layers/eye_closed_calm_L.png",
+      "calm_R": "assets/layers/eye_closed_calm_R.png",
+      "size": [
+        123,
+        68
+      ]
+    }
+  },
+  "meshes": [
+    {
+      "key": "back_hair",
+      "role": "back_hair",
+      "path": "assets/layers/back_hair.png",
+      "x0": 295,
+      "y0": 468,
+      "w": 690,
+      "h": 1022,
+      "cols": 18,
+      "rows": 32,
+      "mat": 1,
+      "wire": [
+        0.22,
+        0.95,
+        0.65,
+        0.42
+      ]
+    },
+    {
+      "key": "body",
+      "role": "body",
+      "path": "assets/layers/body.png",
+      "x0": 354,
+      "y0": 842,
+      "w": 573,
+      "h": 778,
+      "cols": 18,
+      "rows": 24,
+      "mat": 2,
+      "wire": [
+        0.55,
+        0.72,
+        1.0,
+        0.35
+      ]
+    },
+    {
+      "key": "ears",
+      "role": "ears",
+      "path": "assets/layers/ears.png",
+      "x0": 434,
+      "y0": 730,
+      "w": 413,
+      "h": 112,
+      "cols": 10,
+      "rows": 8,
+      "mat": 0,
+      "wire": [
+        0.95,
+        0.75,
+        0.65,
+        0.4
+      ]
+    },
+    {
+      "key": "earwear",
+      "role": "earwear",
+      "path": "assets/layers/earwear.png",
+      "x0": 421,
+      "y0": 812,
+      "w": 439,
+      "h": 103,
+      "cols": 10,
+      "rows": 12,
+      "mat": 2,
+      "wire": [
+        1.0,
+        0.4,
+        0.55,
+        0.45
+      ]
+    },
+    {
+      "key": "face",
+      "role": "face",
+      "path": "assets/layers/head_base.png",
+      "x0": 450,
+      "y0": 517,
+      "w": 380,
+      "h": 445,
+      "cols": 16,
+      "rows": 18,
+      "mat": 0,
+      "wire": [
+        0.95,
+        0.85,
+        0.45,
+        0.42
+      ]
+    },
+    {
+      "key": "front_hair",
+      "role": "front_hair",
+      "path": "assets/layers/front_hair.png",
+      "x0": 416,
+      "y0": 478,
+      "w": 448,
+      "h": 527,
+      "cols": 16,
+      "rows": 18,
+      "mat": 1,
+      "wire": [
+        0.5,
+        1.0,
+        0.45,
+        0.48
+      ]
+    },
+    {
+      "key": "headwear",
+      "role": "headwear",
+      "path": "assets/layers/headwear.png",
+      "x0": 448,
+      "y0": 533,
+      "w": 118,
+      "h": 79,
+      "cols": 14,
+      "rows": 10,
+      "mat": 2,
+      "wire": [
+        1.0,
+        0.35,
+        0.6,
+        0.45
+      ]
+    }
+  ],
+  "theme": {
+    "default_light": "daylight",
+    "accent_hex": "#66b2ff",
+    "rim_color": [
+      0.68,
+      0.88,
+      1.0
+    ],
+    "counter_rim_color": [
+      1.0,
+      0.72,
+      0.86
+    ],
+    "particle_primary": [
+      0.64,
+      0.86,
+      1.0
+    ],
+    "particle_secondary": [
+      1.0,
+      0.88,
+      0.46
+    ],
+    "particle_kind": "stardust",
+    "hair_sheen_rgb": [
+      0.9,
+      0.96,
+      1.0
+    ]
+  },
+  "stage0_anchor_box": [
+    384,
+    501,
+    512
+  ]
+}

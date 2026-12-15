@@ -1,0 +1,257 @@
+{
+  "schema_version": 1,
+  "description": "Approved public media inventory for DEMON-Workflow open-source release candidate. Procedural Aria assets are cross-verified by tools/audit_public_repo.py --verify-provenance.",
+  "file_count": 50,
+  "files": {
+    "docs/images/aria_preview.png": {
+      "sha256": "c130b488d4206b5a646e79b0f8ce3856dc9732e8040d0cf6f5520b5a0f21e510",
+      "bytes": 143476,
+      "origin": "verified_v25_webgl2_screenshot"
+    },
+    "docs/images/aria_runtime_live.png": {
+      "sha256": "ee6eed010a21385e440c98ee5b7ea032181c72804998c015fa4365670f755686",
+      "bytes": 267374,
+      "origin": "verified_v25_webgl2_screenshot"
+    },
+    "examples/open_mascot_aria/layers/00_back_hair.png": {
+      "sha256": "3ce9e2533da9b1a93f9c33897be2d02341803acd9833d3bc1b8bb280b6a58698",
+      "bytes": 56436,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/01_topwear.png": {
+      "sha256": "add52040087fd2b7e72ef0bfd45ca4d308cadb25997df16aac7cf50bb5879883",
+      "bytes": 63494,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/02_neck.png": {
+      "sha256": "8393ed04d445e885f059f1dd3bbcef036e0ca7fe4f0217c13d9a3387baa50498",
+      "bytes": 12197,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/03_neckwear.png": {
+      "sha256": "eab8ebde05e8d9988a066a4867783433eb50b31a88fefaa9bbaef529850d2b16",
+      "bytes": 19087,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/04_ears.png": {
+      "sha256": "f2f21c23596a113a0f69958c8d26dd3cfe88922dc1034aa8e14c22260800a526",
+      "bytes": 11573,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/05_earwear.png": {
+      "sha256": "107f166da9a6872da7b05111ee32596d7ff48141073c3b84db3377f66ecbac1d",
+      "bytes": 7511,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/06_face.png": {
+      "sha256": "5125f0d29a0240bb6e2e3e4d0d5a6e07b41b53b4b842d3abdc1dbff77e533df6",
+      "bytes": 30021,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/07_nose.png": {
+      "sha256": "f9a5ed4cbc71344d741fd3e95fe62db5807bc246f746632d6a62cb140bbc40f0",
+      "bytes": 4755,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/08_mouth.png": {
+      "sha256": "989b41a6e607e5707e06fa48e6cbef4dd8055ea09082dee512f8275dfc3fd622",
+      "bytes": 6680,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/09_eyewhite.png": {
+      "sha256": "217ce640cdd16ef613a4022407fcd4bdfd812cb8d972781e5a26d6b42f6c7194",
+      "bytes": 7101,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/10_irides.png": {
+      "sha256": "b3ace6a94c7b906fb7024ad181f47ba72895e0f97aeb2b356aaba5d4b9a3ba9f",
+      "bytes": 9078,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/11_eyelash.png": {
+      "sha256": "bb13190b66b7036ee1acc7460706a8445b743de88cb53ede552dae797d144710",
+      "bytes": 9522,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/12_eyebrow.png": {
+      "sha256": "3a0e9d804d760ef71966fa89d6a63130565e068787423f81fd5b4551302ba591",
+      "bytes": 6638,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/13_front_hair.png": {
+      "sha256": "0432341555d004b6416f862c71d83dc27efcf44038c67e9cb57073895920ed46",
+      "bytes": 40051,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/layers/14_headwear.png": {
+      "sha256": "6fc9c20a25680853fddded2d92541447680c447f743f761801061b9af6192322",
+      "bytes": 9762,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/source/open_mascot_aria.psd": {
+      "sha256": "19b06934a0bf167bcc8159b6f9632906c6ade58eb0bf78108a0f7a6136dc379d",
+      "bytes": 4719362,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "examples/open_mascot_aria/source/preview.png": {
+      "sha256": "411fbcd6bb5308f2914d1440a025c4175cffc0e28292695702ceab747e7c6a50",
+      "bytes": 164827,
+      "origin": "procedural_aria_v1_pack"
+    },
+    "runtime/characters/aria/assets/layers/back_hair.png": {
+      "sha256": "65a19f744e8eefcc38476b6b061fbd34a6da4a5d5b5c9bac56a646256ae8942a",
+      "bytes": 96046,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/body.png": {
+      "sha256": "553f361ebff554863bfbaaa6553549e305a6c3e287d10027b69501d5bb59b5a2",
+      "bytes": 143667,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/brow_L.png": {
+      "sha256": "513da96ef7c77d660cfc1f016a13d038284e43cde172609fcfeeebffe82661e3",
+      "bytes": 10158,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/brow_R.png": {
+      "sha256": "4251f25e90be06dac729eda822ef6b31d2a40b098f216a03d70ea6118cef9b87",
+      "bytes": 10122,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/ears.png": {
+      "sha256": "dfee554c7223e3565aa2bc58fb58cc701a28b8afc0d8f752beb8b0b8188de612",
+      "bytes": 20708,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/earwear.png": {
+      "sha256": "8ecb88d86462c9f7190ec230e55aa858d36cdef20ffcbddfe8330ef0d3b200bc",
+      "bytes": 16899,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/eye_closed_calm_L.png": {
+      "sha256": "4548e797ba4746578b35be10011c7619c1dab71c278fc53a463aab9a98b16598",
+      "bytes": 2637,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/eye_closed_calm_R.png": {
+      "sha256": "a3459c818df15335d446482e7e0b8ce5f3cdce011aab2916aaf6bd5e4f36c1e7",
+      "bytes": 2611,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/eye_closed_happy_L.png": {
+      "sha256": "59d3a04c9864525c4fce3b9ddbcace0b61dedc83fdb649edd310a6e3def4a700",
+      "bytes": 2144,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/eye_closed_happy_R.png": {
+      "sha256": "baf0c2df472a7ed684344792eb3b78b0f45707d91e42167d740867a4f57c512b",
+      "bytes": 2178,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/front_hair.png": {
+      "sha256": "a9971dbae3cf5ebed0cc5195c909cda4649f57a9085a55f9213e26842a74716e",
+      "bytes": 68451,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/fx_sweat.png": {
+      "sha256": "5f0a07468a8236584b887dafe38ec42e9cdc6ad0ab14e97073a7ce2b70c0bb93",
+      "bytes": 1981,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/head_base.png": {
+      "sha256": "1a5f3b27268fae295494062a8b297d1c34fc4fcd43cc30821f1ca12095406369",
+      "bytes": 52129,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/headwear.png": {
+      "sha256": "7a4a6fd85960aa8f440c7cebc6c306fdcb2d824f293ebb537c880b159864159e",
+      "bytes": 17424,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/iris_L.png": {
+      "sha256": "3d433e561ab3c574c28488a635bb1db3f6a7b8b645f38996a487eb9db085a36d",
+      "bytes": 15180,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/iris_R.png": {
+      "sha256": "947273e23e64758eaddda1c950f8e0b0527bc0c2bc946f20e6ee401b623edd2c",
+      "bytes": 15261,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/lash_lower_L.png": {
+      "sha256": "d96c64263f70cd36e23cd0d673604ee8cda35313b7504b52144ecd3aa27a7418",
+      "bytes": 9345,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/lash_lower_R.png": {
+      "sha256": "bbc4a240b36cc529967869fb4b398d3aa6f6354bedf11e8683f6d936a079e0c9",
+      "bytes": 9375,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/lash_upper_L.png": {
+      "sha256": "fddafb242f9d2510d28c88dc5f0fcaad7cee8d7be138eacb5066cd4211202d5a",
+      "bytes": 13694,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/lash_upper_R.png": {
+      "sha256": "2025abf29c10a0dcb125fa9b8244b4a6cfe21489dc5aa509189a33a561418edb",
+      "bytes": 13684,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/mouth_closed.png": {
+      "sha256": "f3d65f1173506dbd98690a409eb8f646243c4e0bff3ea3d08ba10323f2eebe83",
+      "bytes": 742,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/mouth_grit.png": {
+      "sha256": "c7f2eec793b040a34806c1e6f0ed66e32ae30abcba4e654c9cb76fd5f070d521",
+      "bytes": 2053,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/mouth_open_happy.png": {
+      "sha256": "b99e724acd24092d1325278f4f36bee7cdcb4229758732ceff5ce9404b1bedbf",
+      "bytes": 2899,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/mouth_open_shout.png": {
+      "sha256": "d8bcfe135db9d81cfe989d8eb969c2331925b785e6c0b2957094e5cc817745f3",
+      "bytes": 2939,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/mouth_open_soft.png": {
+      "sha256": "8aaa89137eae282eec1ced20620308364dc6248858363d72e927f824d6b43ea3",
+      "bytes": 2514,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/mouth_parted.png": {
+      "sha256": "fcd806293a0b373768c9068869034aabb0becd54a154d63dba1ea2ee1ab021cc",
+      "bytes": 1204,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/mouth_small_o.png": {
+      "sha256": "844e2cf369eecfc3783ab1212626f6f7c12fea822b5203acda756d2f40dda626",
+      "bytes": 1603,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/mouth_smile.png": {
+      "sha256": "ec19a11323252aa41ca379b834c3445338d050563c374846ae47f1658c844bfd",
+      "bytes": 1023,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/sclera_L.png": {
+      "sha256": "22fa386b9dfeda8ea9d1ce4c00cc47b7ccf3a42e5ef6096882dcb5a8b7ebc091",
+      "bytes": 13215,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/assets/layers/sclera_R.png": {
+      "sha256": "f37f81fb843dbd32d03f79f989d19ff760f34d92e32032e23748c8f32b64ae0e",
+      "bytes": 13208,
+      "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/aria/stage0/face_anchor_512.png": {
+      "sha256": "84b39a7f89c5a3c6fb4d174696af4abdeea106ac1d2f7c9af3ee713ab36849e4",
+      "bytes": 106638,
+      "origin": "procedural_aria_v25_runtime"
+    }
+  }
+}

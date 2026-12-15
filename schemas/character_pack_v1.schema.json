@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://demon-workflow.local/schemas/character_pack_v1.schema.json",
+  "title": "DEMON Workflow Unified Character Pack v1",
+  "description": "Character-agnostic runtime asset and metadata contract for 2.5D desktop companion characters.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "character_id",
+    "display_name",
+    "license",
+    "canvas",
+    "framing",
+    "layers",
+    "paths"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "character_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "display_name": {
+      "type": "object",
+      "required": ["zh", "en"],
+      "properties": {
+        "zh": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 },
+        "ja": { "type": "string" }
+      }
+    },
+    "license": {
+      "type": "object",
+      "required": ["redistributable", "asset_license", "attribution"],
+      "properties": {
+        "redistributable": { "type": "boolean" },
+        "asset_license": { "type": "string" },
+        "attribution": { "type": "string" },
+        "source_note": { "type": "string" }
+      }
+    },
+    "canvas": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 256, "maximum": 8192 },
+        "height": { "type": "integer", "minimum": 256, "maximum": 8192 }
+      }
+    },
+    "framing": {
+      "type": "object",
+      "description": "Normalized crop/anchor framing so half-body and full-body characters both frame cleanly on desktop taskbar or web stage.",
+      "required": ["mode", "default_zoom", "focus_center_norm"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["half_body", "full_body", "bust"] },
+        "default_zoom": { "type": "number", "minimum": 0.4, "maximum": 3.5 },
+        "focus_center_norm": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0, "maximum": 1 },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "anchors": {
+      "type": "object",
+      "description": "Normalized [0..1] anatomical anchors auto-computed from layer bounding boxes.",
+      "required": ["face_center", "neck_pivot", "chest_center", "mouth_center", "eye_left", "eye_right"],
+      "properties": {
+        "face_center": { "$ref": "#/$defs/point2" },
+        "face_rect": { "$ref": "#/$defs/rect4" },
+        "neck_pivot": { "$ref": "#/$defs/point2" },
+        "chest_center": { "$ref": "#/$defs/point2" },
+        "mouth_center": { "$ref": "#/$defs/point2" },
+        "eye_left": { "$ref": "#/$defs/point2" },
+        "eye_right": { "$ref": "#/$defs/point2" },
+        "eyebrow_rect": { "$ref": "#/$defs/rect4" }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["id", "role", "file", "z_index", "depth", "rig_group", "bbox_px"],
+        "properties": {
+          "id": { "type": "string" },
+          "role": { "type": "string" },
+          "file": { "type": "string" },
+          "z_index": { "type": "integer", "minimum": 0 },
+          "depth": { "type": "number", "minimum": 0.0, "maximum": 2.0 },
+          "rig_group": {
+            "type": "string",
+            "enum": [
+              "back_hair",
+              "body",
+              "neck",
+              "head",
+              "ears",
+              "earwear",
+              "face_detail",
+              "mouth",
+              "eyewhite",
+              "irides",
+              "eyelash",
+              "eyebrow",
+              "front_hair",
+              "headwear",
+              "accessory"
+            ]
+          },
+          "bbox_px": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0 },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "physics": {
+            "type": "object",
+            "properties": {
+              "sway_amp": { "type": "number" },
+              "stiffness": { "type": "number" },
+              "damping": { "type": "number" },
+              "anchor_norm": { "$ref": "#/$defs/point2" }
+            }
+          }
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "required": ["manifest", "rig_config", "expressions", "personality", "voice"],
+      "properties": {
+        "manifest": { "type": "string" },
+        "rig_config": { "type": "string" },
+        "expressions": { "type": "string" },
+        "personality": { "type": "string" },
+        "voice": { "type": "string" },
+        "repaired_psd": { "type": "string" },
+        "source_preview": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "point2": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0, "maximum": 1 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "rect4": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0, "maximum": 1 },
+      "minItems": 4,
+      "maxItems": 4
+    }
+  }
+}

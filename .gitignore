@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets & local runtime state
+.env
+.env.*
+!.env.example
+runtime/data/
+
+# Keep user-built private characters untracked (only built-in CC0 aria is tracked!)
+runtime/characters/*
+!runtime/characters/aria/
+
+# Local private working directories & third-party models/tools
+work/
+packs/
+tools_bin/
+*.psd
+!examples/**/source/*.psd
+*.safetensors
+*.ckpt
+*.pt
+*.pth

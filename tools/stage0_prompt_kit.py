@@ -1,0 +1,331 @@
+"""
+DEMON-Workflow V2.5 · Universal Stage-0 Prompt Kit Generator
+============================================================
+Eliminates vendor lock-in and image-quota bottlenecks so ANY user can complete Stage 0 using:
+  - Domestic China stack (no VPN required): DeepSeek (Web or API) + Doubao / Jimeng + ModelScope
+  - Global web-only stack: Gemini Web (Task / Nano Banana) or ChatGPT + HuggingFace / ModelScope
+  - Agentic IDE stack: Antigravity / Codex / Claude Code / Cursor
+
+Outputs copy-paste-ready Markdown prompt packs into `<out_dir>`:
+  1. `01_DEEPSEEK_CHARACTER_RESEARCH_PROMPT.md` (character dossier + 12-16 iconic expression planner)
+  2. `02_DOUBAO_IMAGE_PROMPTS_ZH.md` (Chinese reference-image prompts tuned for 豆包 / 即梦, both 2x2 & single-image!)
+  3. `03_GEMINI_GPT_IMAGE_PROMPTS_EN.md` (English reference-image prompts tuned for Gemini Web / Nano Banana / ChatGPT)
+  4. Optional `--auto-deepseek`: calls user's DeepSeek API directly (if DEEPSEEK_API_KEY is configured in .env)
+     to auto-draft tailored `character_profile.json` and character-specific expression prompts!
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv_if_present() -> None:
+    for cand in (REPO_ROOT / ".env", REPO_ROOT / "runtime" / ".env"):
+        if not cand.is_file():
+            continue
+        for raw in cand.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip(), v.strip().strip('"').strip("'")
+            if k and k not in os.environ:
+                os.environ[k] = v
+
+
+def _clean_key(val: str | None) -> str:
+    s = (val or "").strip()
+    if not s or (s.startswith("your_") and s.endswith("_here")):
+        return ""
+    return s
+
+
+def call_deepseek_stage0_research(
+    char_id: str,
+    name_zh: str,
+    name_en: str,
+    source_work: str,
+    *,
+    api_key: str,
+    base_url: str = "https://api.deepseek.com/v1",
+    model: str = "deepseek-chat",
+) -> dict:
+    """Call DeepSeek (or compatible) chat completions to generate tailored Stage-0 dossier & 12 expression specs."""
+    sys_prompt = (
+        "你是资深二次元角色设定与 Live2D/2.5D 表情总监。请严格输出纯 JSON（严禁 Markdown 代码块或多余文字），"
+        "为目标角色生成深度人设档案与 12 套最符合原作灵魂的标志性表情（C02-C13，严禁蓝色卡通水滴汗珠 Emoji）。"
+    )
+    user_prompt = f"""目标角色：{name_zh}（{name_en}，ID: {char_id}），原作出处：{source_work or '原创/待补充'}。
+请返回严格 JSON：
+{{
+  "character_profile": {{
+    "schema_version": "2.0.0",
+    "character_id": "{char_id}",
+    "display_name": {{"zh": "{name_zh}", "en": "{name_en}"}},
+    "redistributable": false,
+    "copyright_notice": "仅供个人本地体验使用；若未取得原作再分发授权，请勿上传至公开仓库。",
+    "lore_and_relationships": {{
+      "source_work": "{source_work or name_zh}",
+      "former_party": "重要过往羁绊或师承",
+      "current_party": "当前重要伙伴或宿敌",
+      "signature_gags": ["经典名场面/梗1", "经典名场面/梗2", "经典名场面/梗3"]
+    }},
+    "personality": {{
+      "archetype": "一句话核心人设定位",
+      "traits": ["性格特征1", "性格特征2", "性格特征3", "性格特征4"],
+      "speech_style": {{
+        "tone": "英文语气关键词",
+        "avg_sentence_length": "short_to_medium",
+        "verbal_habits": ["标志性口癖1", "标志性口癖2", "标志性口癖3"]
+      }},
+      "system_prompt_template": "给桌宠 AI 大脑的角色扮演提示词（2-3句，严禁括号动作描写）"
+    }}
+  }},
+  "expressions": [
+    {{"id": "c02", "label": "4字中文名", "zh_prompt": "给豆包/即梦的精准面部五官表情中文描述（仅改眉眼嘴与腮红/泪光/阴影）", "en_prompt": "Concise English anime facial expression description for Gemini/GPT"}},
+    ...共 12 项，覆盖 c02 到 c13（得意/委屈/大哭/呆滞/惊恐/惊讶/兴奋星星眼/开心大笑/死鱼眼/鼓腮/眨眼wink/犯困）
+  ]
+}}"""
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.7,
+        "max_tokens": 2200,
+        "response_format": {"type": "json_object"},
+    }
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "DEMON-Workflow-Stage0/1.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=40) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    raw = str(body["choices"][0]["message"]["content"]).strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", raw, flags=re.S).strip()
+    return json.loads(raw)
+
+
+DEFAULT_12_EXPRS = [
+    ("c02", "得意猫嘴", "半眯自信眼神，微扬放松细眉，招牌可爱小猫嘴（ω / w），双颊淡粉细斜线红晕", "Smug half-lidded eyes, relaxed eyebrows, cute small cat mouth (ω), soft diagonal pink blush strokes on cheeks"),
+    ("c03", "委屈泪目", "内挑八字委屈细眉，睁大晶莹含泪双眸（下睫毛边缘有细碎泪光），微颤下弯小撇嘴，鼻梁双颊浅粉", "Delicately upturned worried eyebrows, wide glistening watery eyes with tears pooling on lower lashes, tiny quivering sad pout mouth, soft warm cheek blush"),
+    ("c04", "夸张大哭", "紧蹙八字眉，双眼紧闭呈 >< 哭眼并流下清透泪痕，张大哭喊嘴型（露出牙齿与舌头），额头上方柔和暗灰纵向阴影", "Steeply pinched eyebrows, tightly squeezed shut >< crying eyes with translucent tears streaming down cheeks, wide open crying mouth, vertical dark slate forehead gloom shadow"),
+    ("c05", "豆豆眼呆滞", "极淡细眉，原作经典极简实心黑豆豆眼（•  •，无瞳孔高光细节），极简短横平静嘴，呆滞放空神态", "Minimalist faint eyebrows, iconic deadpan solid dark oval dot-eyes (• •, no iris detail), tiny short flat horizontal mouth line, blank stunned face"),
+    ("c06", "惊恐石化", "高挑僵硬细眉，睁大眼白配极小收缩针尖瞳孔，发颤波浪惊恐小嘴，额头至眉骨覆盖冷青灰纵向压迫阴影", "High tense eyebrows, wide sclera with tiny contracted pinpoint pupils, stiff wavy quivering shocked mouth, dramatic vertical slate-indigo dread shadow across upper forehead"),
+    ("c07", "惊讶「欸？」", "高扬圆弧细眉，睁大明亮清澈双眸，精致小巧垂直椭圆 o 惊讶张口", "High arched eyebrows, wide startled bright eyes with crisp catchlights, small neat vertical oval 'o' surprised mouth"),
+    ("c08", "闪亮星星眼", "欣喜上扬细眉，睁大明亮双眼且双瞳内部闪烁精致四角白色星芒高光，开心温和微笑张口，柔和粉颊", "Eager raised eyebrows, wide bright eyes sparkling with crisp glowing 4-point white anime star catchlights inside both irises, joyful open anime smile, warm rosy blush"),
+    ("c09", "开心大笑", "舒展开心弯眉，双眼闭起呈温柔上扬弯月笑眼（◠ ◠）配精细睫毛，灿烂开心张口笑容，温暖弥散粉颊", "Relaxed happy eyebrows, smoothly closed upturned joyful crescent laugh eyes (◠ ◠) with delicate eyelashes, radiant joyful open anime smile, warm diffuse pink blush"),
+    ("c10", "嫌弃死鱼眼", "平直压低细眉，平顶重眼皮半遮瞳孔的无语死鱼眼（ジト目），极简冷淡小短横嘴，面无表情", "Flat low horizontal eyebrows, heavy flat-top half-lidded unimpressed deadpan stare (jitome), tiny flat indifferent dash mouth"),
+    ("c11", "别扭鼓腮", "微蹙别扭眉，半眯眼向左侧斜瞥，精致可爱微鼓双腮小撇嘴，双颊浅粉红晕", "Slightly furrowed petulant eyebrows, half-lidded sideways glance, cute subtle puffed-cheek contour with tiny pinched downturned pout mouth, soft pink blush"),
+    ("c12", "俏皮轻眨", "一侧眉放松另一侧微挑，左眼俏皮闭合呈利落 Wink 弧线，右眼半眯含笑闪烁，俏皮微翘浅笑嘴型，柔和红晕", "Left eye playfully winked shut in a sleek curved anime wink, right eye sparkling half-lidded glance, cute mischievous upturned smile mouth, soft rosy cheek blush (no hands)"),
+    ("c13", "犯困嗜睡", "下垂无神睡眉，沉重不对称半眯睡眼与淡淡倦意眼影，微张轻叹/打哈欠小嘴", "Droopy uneven sleepy eyebrows, heavy-lidded barely-open unfocused drowsy eyes with faint tired shading, small slack softly parted yawning mouth"),
+]
+
+
+def generate_stage0_kit(
+    char_id: str,
+    name_zh: str,
+    name_en: str,
+    source_work: str,
+    out_dir: Path,
+    *,
+    anchor_hint: str = "",
+    auto_deepseek: bool = False,
+) -> dict:
+    """Generate complete DeepSeek + Doubao/Jimeng + Gemini Web/ChatGPT Stage-0 prompt kit."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    anchor_display = anchor_hint or f"runtime/characters/{char_id}/stage0/face_anchor_512.png"
+
+    expr_items = list(DEFAULT_12_EXPRS)
+    deepseek_used = False
+    profile_written = ""
+
+    if auto_deepseek:
+        _load_dotenv_if_present()
+        ds_key = _clean_key(os.environ.get("DEEPSEEK_API_KEY")) or _clean_key(os.environ.get("LLM_API_KEY"))
+        if not ds_key:
+            raise RuntimeError("`--auto-deepseek` requires DEEPSEEK_API_KEY in `.env` or environment variables.")
+        base_url = os.environ.get("LLM_BASE_URL", "https://api.deepseek.com/v1").strip() or "https://api.deepseek.com/v1"
+        model = os.environ.get("LLM_MODEL", "deepseek-chat").strip() or "deepseek-chat"
+        ds_data = call_deepseek_stage0_research(char_id, name_zh, name_en, source_work, api_key=ds_key, base_url=base_url, model=model)
+        deepseek_used = True
+
+        if isinstance(ds_data.get("character_profile"), dict):
+            prof_path = out_dir / "character_profile.json"
+            prof_path.write_text(json.dumps(ds_data["character_profile"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            profile_written = str(prof_path)
+
+        ds_exprs = ds_data.get("expressions") or []
+        if isinstance(ds_exprs, list) and len(ds_exprs) >= 4:
+            by_id = {str(x.get("id", "")).lower(): x for x in ds_exprs if isinstance(x, dict)}
+            merged = []
+            for cid, lbl, zh_d, en_d in DEFAULT_12_EXPRS:
+                ov = by_id.get(cid)
+                if ov:
+                    merged.append((
+                        cid,
+                        str(ov.get("label") or lbl),
+                        str(ov.get("zh_prompt") or zh_d),
+                        str(ov.get("en_prompt") or en_d),
+                    ))
+                else:
+                    merged.append((cid, lbl, zh_d, en_d))
+            expr_items = merged
+
+    # 1. DeepSeek / Gemini Web Research Prompt
+    p1 = out_dir / "01_DEEPSEEK_CHARACTER_RESEARCH_PROMPT.md"
+    p1.write_text(f"""# Step 1：DeepSeek / Gemini 网页版 Stage 0 角色情报与表情规划提示词
+
+> **适用平台**：DeepSeek 网页版（推荐打开「联网搜索」）、豆包对话框、Gemini 网页版或 ChatGPT。
+> **操作方法**：直接复制下面整段提示词发给 AI，即可自动拿到该角色的 `character_profile.json` 和贴合原作灵魂的 12 套表情描述！
+
+```text
+请先联网检索动漫/游戏角色「{name_zh}（{name_en}）」（出处：{source_work or '请自动识别原作出处'}）的官方设定、动画/游戏原画表情与高人气二创表情包，然后严格按以下要求输出两部分内容：
+
+【第一部分】输出一份可直接保存为 `character_profile.json` 的纯 JSON（包含原作出处、重要伙伴/羁绊、3-5 个标志性名场面梗、口癖、原作画风视觉禁忌，并将 `"character_id"` 设为 `"{char_id}"`，`"redistributable"` 设为 `false`）。
+
+【第二部分】基于原作神态，为「{name_zh}」精选 12 套最适合 2.5D 桌宠互动的标志性表情（编号 c02 到 c13，严禁使用蓝色卡通水滴汗珠 Emoji），按 3 组（每组 4 个）列出每个表情的：
+1. 4 字中文表情名；
+2. 适合粘贴进【豆包 / 即梦】参考图生图的精准中文五官描述（仅改变眉、眼、嘴、腮红/泪光/额头阴影，禁止改变发型、服饰和视角）；
+3. 适合粘贴进【Gemini 网页版 / ChatGPT】的对应英文五官描述。
+```
+""", encoding="utf-8")
+
+    # 2. Doubao / Jimeng Chinese Image Generation Prompts (BOTH 2x2 Grid & Single-Image Fallback!)
+    batches = [
+        ("batch1_raw", expr_items[0:4], "第 1 批（核心标志情绪：C02–C05）"),
+        ("batch2_raw", expr_items[4:8], "第 2 批（惊讶/兴奋/大笑：C06–C09）"),
+        ("batch3_raw", expr_items[8:12], "第 3 批（反差/互动/犯困：C10–C13）"),
+    ]
+    zh_lines = [
+        f"# Step 2A：国内零翻墙生图提示词 — 豆包（Doubao）/ 即梦（Jimeng）专用（角色：{name_zh}）",
+        "",
+        "> **零翻墙推荐用法**：",
+        f"> 1. 打开 **豆包网页版/App** 或 **即梦 AI**，选择「图片生成 / 参考图编辑」，上传本机生成的纯白底正脸锚点图：`{anchor_display}`。",
+        "> 2. 画幅选择 **`1:1`（正方形）**，优先尝试下方 **【四宫格高效版】**（仅需生成 3 次得 12 套表情）；如果发现四宫格头型不够稳定，直接改用下方 **【单张高稳版】** 一张一张生成并命名为 `c02.png`、`c03.jpg` 等——我们的对齐脚本**同时支持四宫格与单张模式，支持 `.png / .jpg / .webp`，且自动免疫角落水印与微弱网格线**！",
+        f"> 3. 将下载的图片放入目录：`./work/{char_id}/stage0_expressions/`，再运行一条命令自动对齐编译：",
+        "> ```bash",
+        f"> python tools/demon_workflow.py patch-expressions --char {char_id} --stage0-dir ./work/{char_id}/stage0_expressions",
+        "> ```",
+        "",
+        "---",
+        "",
+        "## 方式一：2×2 四宫格高效版（保存为 `batch1_raw.png` / `.jpg` ~ `batch3_raw.png` / `.jpg`）",
+        "",
+    ]
+    for bname, slots, title in batches:
+        pos_names = ["左上格", "右上格", "左下格", "右下格"]
+        zh_lines.append(f"### {title} → 保存为 `{bname}.png`（或 `.jpg` / `.webp`）")
+        zh_lines.append("```text")
+        zh_lines.append(f"严格基于上传的「{name_zh}」参考正脸图进行局部表情编辑，输出一张 1:1 正方形 2×2 四宫格动漫原画表情图（纯白背景 #FFFFFF，严禁画网格分割线、严禁任何文字标签、严禁水印和卡通蓝色水滴汗珠 Emoji）。")
+        zh_lines.append("")
+        zh_lines.append("【绝对一致性锁定规则】")
+        zh_lines.append("四格中的人物必须 100% 保持与参考图完全相同的正脸机位、头部大小、头型、发色、刘海轮廓、耳朵/发饰、衣领、肤色和精致二次元赛璐璐细线稿风格；只允许修改眉毛、眼睛、嘴巴以及符合原作画风的腮红/泪光/额头阴影，禁止添加手部或改变姿势！")
+        zh_lines.append("")
+        for pnm, (cid, lbl, zhp, _) in zip(pos_names, slots):
+            zh_lines.append(f"- {pnm}（{cid.upper()} {lbl}）：{zhp}。")
+        zh_lines.append("```")
+        zh_lines.append("")
+
+    zh_lines.extend([
+        "---",
+        "",
+        "## 方式二：单张高稳版（豆包/即梦单图一致性最高！保存为 `c02.png` ~ `c13.png` 或 `.jpg` / `.webp`）",
+        "",
+        "> 提示：不需要全部 12 张一次做完！哪怕先只用豆包生成 4 张最喜欢的（如 `c02.jpg`, `c03.jpg`, `c08.jpg`, `c11.jpg`），直接运行 `patch-expressions` 即可生效；也支持用单张图覆盖替换四宫格里不满意的某一格！",
+        "",
+    ])
+    for cid, lbl, zhp, _ in expr_items:
+        zh_lines.append(f"- **`{cid}.png`（{lbl}）**：")
+        zh_lines.append(f"  `严格保持上传参考图「{name_zh}」的头部位置、大小、发型、耳朵、衣领、肤色、纯白背景和二次元赛璐璐线稿完全不变，不要添加文字、边框或手部，仅将面部表情修改为【{lbl}】：{zhp}。`")
+    p2 = out_dir / "02_DOUBAO_IMAGE_PROMPTS_ZH.md"
+    p2.write_text("\n".join(zh_lines) + "\n", encoding="utf-8")
+
+    # 3. Gemini Web (Nano Banana) / ChatGPT English Prompts
+    en_lines = [
+        f"# Step 2B: Global Web-Only Prompts — Gemini Web (Nano Banana / Task) & ChatGPT ({name_en})",
+        "",
+        f"> Upload `{anchor_display}` in **Gemini Web** or **ChatGPT**, choose **1:1 square output**, and paste any batch below (or use Single-Image mode `c02.png`..`c13.png`). Save outputs into `./work/{char_id}/stage0_expressions/` (`.png`, `.jpg`, or `.webp` all accepted) and run:",
+        "> ```bash",
+        f"> python tools/demon_workflow.py patch-expressions --char {char_id} --stage0-dir ./work/{char_id}/stage0_expressions",
+        "> ```",
+        "",
+    ]
+    for bname, slots, title in batches:
+        pos_en = ["Top-Left", "Top-Right", "Bottom-Left", "Bottom-Right"]
+        en_lines.append(f"### {title} -> save as `{bname}.png` (or `.jpg` / `.webp`)")
+        en_lines.append("```text")
+        en_lines.append(f"Edit the uploaded reference portrait of {name_en} into a clean 1:1 square 2x2 grid of 4 authentic anime facial expression variations on a pure white #FFFFFF background (NO grid divider lines, NO text labels, NO watermarks, NO hands, NO cartoon blue sweat-drop emojis).")
+        en_lines.append("")
+        en_lines.append("CRITICAL CONSISTENCY RULES:")
+        en_lines.append("- Every quadrant MUST keep the EXACT same camera framing, head position, head scale, hair silhouette, ears, accessories, collar, skin tone, and crisp cel-shaded anime line art as the uploaded reference portrait.")
+        en_lines.append("- ONLY modify eyebrows, eyes, mouth, and authentic anime blush/tears/forehead shadow.")
+        en_lines.append("")
+        for pnm, (cid, lbl, _, enp) in zip(pos_en, slots):
+            en_lines.append(f"- {pnm} ({cid.upper()} {lbl}): {enp}.")
+        en_lines.append("```")
+        en_lines.append("")
+
+    en_lines.append("## Single-Image Override Mode (save as `c02.png` .. `c13.png` or `.jpg` / `.webp`)")
+    en_lines.append("")
+    for cid, lbl, _, enp in expr_items:
+        en_lines.append(f"- **`{cid}.png` ({lbl})**: `Edit the uploaded reference portrait of {name_en} keeping exact head framing, hair, ears, collar, skin tone, pure white background, and anime line art identical (no text, no hands, no emoji icons); ONLY change facial expression to: {enp}.`")
+    p3 = out_dir / "03_GEMINI_GPT_IMAGE_PROMPTS_EN.md"
+    p3.write_text("\n".join(en_lines) + "\n", encoding="utf-8")
+
+    return {
+        "ok": True,
+        "character_id": char_id,
+        "out_dir": str(out_dir),
+        "deepseek_auto_used": deepseek_used,
+        "generated_files": [str(p1), str(p2), str(p3)] + ([profile_written] if profile_written else []),
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Generate copy-paste Stage-0 prompt packs for DeepSeek, Doubao/Jimeng, Gemini Web, and ChatGPT")
+    ap.add_argument("--char", required=True, help="Character ID (e.g. my_char)")
+    ap.add_argument("--name-zh", required=True, help="Character Chinese name")
+    ap.add_argument("--name-en", required=True, help="Character English name")
+    ap.add_argument("--source-work", default="", help="Anime / Galgame title (optional)")
+    ap.add_argument("--out-dir", default="", help="Output folder (default: ./work/<char>/stage0_kit)")
+    ap.add_argument("--anchor-hint", default="", help="Optional path hint for face_anchor_512.png")
+    ap.add_argument("--auto-deepseek", action="store_true", help="Call DeepSeek API from .env to auto-tailor character profile & prompts")
+    args = ap.parse_args()
+
+    out_dir = Path(args.out_dir) if args.out_dir else (REPO_ROOT / "work" / args.char / "stage0_kit")
+    try:
+        res = generate_stage0_kit(
+            args.char,
+            args.name_zh,
+            args.name_en,
+            args.source_work,
+            out_dir,
+            anchor_hint=args.anchor_hint,
+            auto_deepseek=args.auto_deepseek,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

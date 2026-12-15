@@ -1,0 +1,120 @@
+{
+  "schema_version": "1.0.0",
+  "character_id": "open_mascot_aria",
+  "generated_at_utc": "2026-12-15T07:11:50Z",
+  "source_psd_sha256": "19b06934a0bf167bcc8159b6f9632906c6ade58eb0bf78108a0f7a6136dc379d",
+  "file_count": 22,
+  "total_bytes": 5189139,
+  "files": [
+    {
+      "path": "animations/rig_config.json",
+      "bytes": 597,
+      "sha256": "397a7500db549683f0e376cef29d73666bdc4f535e079ef900ec3ab3b425b79a"
+    },
+    {
+      "path": "character.json",
+      "bytes": 5993,
+      "sha256": "b7eb09f9b214a5afb48a634b719ad06c14096da0be16f58e5fb18ffc8e10033b"
+    },
+    {
+      "path": "expressions/expressions.json",
+      "bytes": 1925,
+      "sha256": "d8425c53599145cac59328b00e653cff7635c3a7783d704729bb2180d00ebaf8"
+    },
+    {
+      "path": "layers/00_back_hair.png",
+      "bytes": 56436,
+      "sha256": "3ce9e2533da9b1a93f9c33897be2d02341803acd9833d3bc1b8bb280b6a58698"
+    },
+    {
+      "path": "layers/01_topwear.png",
+      "bytes": 63494,
+      "sha256": "add52040087fd2b7e72ef0bfd45ca4d308cadb25997df16aac7cf50bb5879883"
+    },
+    {
+      "path": "layers/02_neck.png",
+      "bytes": 12197,
+      "sha256": "8393ed04d445e885f059f1dd3bbcef036e0ca7fe4f0217c13d9a3387baa50498"
+    },
+    {
+      "path": "layers/03_neckwear.png",
+      "bytes": 19087,
+      "sha256": "eab8ebde05e8d9988a066a4867783433eb50b31a88fefaa9bbaef529850d2b16"
+    },
+    {
+      "path": "layers/04_ears.png",
+      "bytes": 11573,
+      "sha256": "f2f21c23596a113a0f69958c8d26dd3cfe88922dc1034aa8e14c22260800a526"
+    },
+    {
+      "path": "layers/05_earwear.png",
+      "bytes": 7511,
+      "sha256": "107f166da9a6872da7b05111ee32596d7ff48141073c3b84db3377f66ecbac1d"
+    },
+    {
+      "path": "layers/06_face.png",
+      "bytes": 30021,
+      "sha256": "5125f0d29a0240bb6e2e3e4d0d5a6e07b41b53b4b842d3abdc1dbff77e533df6"
+    },
+    {
+      "path": "layers/07_nose.png",
+      "bytes": 4755,
+      "sha256": "f9a5ed4cbc71344d741fd3e95fe62db5807bc246f746632d6a62cb140bbc40f0"
+    },
+    {
+      "path": "layers/08_mouth.png",
+      "bytes": 6680,
+      "sha256": "989b41a6e607e5707e06fa48e6cbef4dd8055ea09082dee512f8275dfc3fd622"
+    },
+    {
+      "path": "layers/09_eyewhite.png",
+      "bytes": 7101,
+      "sha256": "217ce640cdd16ef613a4022407fcd4bdfd812cb8d972781e5a26d6b42f6c7194"
+    },
+    {
+      "path": "layers/10_irides.png",
+      "bytes": 9078,
+      "sha256": "b3ace6a94c7b906fb7024ad181f47ba72895e0f97aeb2b356aaba5d4b9a3ba9f"
+    },
+    {
+      "path": "layers/11_eyelash.png",
+      "bytes": 9522,
+      "sha256": "bb13190b66b7036ee1acc7460706a8445b743de88cb53ede552dae797d144710"
+    },
+    {
+      "path": "layers/12_eyebrow.png",
+      "bytes": 6638,
+      "sha256": "3a0e9d804d760ef71966fa89d6a63130565e068787423f81fd5b4551302ba591"
+    },
+    {
+      "path": "layers/13_front_hair.png",
+      "bytes": 40051,
+      "sha256": "0432341555d004b6416f862c71d83dc27efcf44038c67e9cb57073895920ed46"
+    },
+    {
+      "path": "layers/14_headwear.png",
+      "bytes": 9762,
+      "sha256": "6fc9c20a25680853fddded2d92541447680c447f743f761801061b9af6192322"
+    },
+    {
+      "path": "personality/character_profile.json",
+      "bytes": 1912,
+      "sha256": "b7530a0437ab5ba6c2f329952a8dec6342a70a077eca1f0da9b044184823e63c"
+    },
+    {
+      "path": "source/open_mascot_aria.psd",
+      "bytes": 4719362,
+      "sha256": "19b06934a0bf167bcc8159b6f9632906c6ade58eb0bf78108a0f7a6136dc379d"
+    },
+    {
+      "path": "source/preview.png",
+      "bytes": 164827,
+      "sha256": "411fbcd6bb5308f2914d1440a025c4175cffc0e28292695702ceab747e7c6a50"
+    },
+    {
+      "path": "voice/voice_config.json",
+      "bytes": 617,
+      "sha256": "42040cc8d66cd1781878bebad6c85ddf1a220b90d549e843dcee3da04eb6270b"
+    }
+  ]
+}

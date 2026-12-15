@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0.0",
+  "presets": {
+    "normal": {
+      "label_zh": "通常",
+      "eye_open_l": 1.0,
+      "eye_open_r": 1.0,
+      "brow_y": 0.0,
+      "brow_tilt": 0.0,
+      "mouth_open": 0.0,
+      "mouth_smile": 0.1,
+      "cheek_blush": 0.15,
+      "head_tilt_deg": 0.0
+    },
+    "happy": {
+      "label_zh": "开心",
+      "eye_open_l": 0.85,
+      "eye_open_r": 0.85,
+      "brow_y": -0.25,
+      "brow_tilt": -0.15,
+      "mouth_open": 0.55,
+      "mouth_smile": 0.95,
+      "cheek_blush": 0.65,
+      "head_tilt_deg": 4.0
+    },
+    "surprised": {
+      "label_zh": "惊讶",
+      "eye_open_l": 1.18,
+      "eye_open_r": 1.18,
+      "brow_y": -0.55,
+      "brow_tilt": 0.1,
+      "mouth_open": 0.85,
+      "mouth_smile": -0.1,
+      "cheek_blush": 0.25,
+      "head_tilt_deg": -2.0
+    },
+    "sleepy": {
+      "label_zh": "困倦",
+      "eye_open_l": 0.42,
+      "eye_open_r": 0.42,
+      "brow_y": 0.25,
+      "brow_tilt": -0.2,
+      "mouth_open": 0.15,
+      "mouth_smile": 0.0,
+      "cheek_blush": 0.2,
+      "head_tilt_deg": 6.0
+    },
+    "smug": {
+      "label_zh": "半月眼/得意",
+      "eye_open_l": 0.58,
+      "eye_open_r": 0.58,
+      "brow_y": 0.15,
+      "brow_tilt": 0.35,
+      "mouth_open": 0.2,
+      "mouth_smile": 0.55,
+      "cheek_blush": 0.2,
+      "head_tilt_deg": -5.0
+    },
+    "wink": {
+      "label_zh": "眨眼",
+      "eye_open_l": 0.06,
+      "eye_open_r": 1.0,
+      "brow_y": -0.15,
+      "brow_tilt": 0.1,
+      "mouth_open": 0.3,
+      "mouth_smile": 0.7,
+      "cheek_blush": 0.5,
+      "head_tilt_deg": 5.5
+    },
+    "shy": {
+      "label_zh": "害羞",
+      "eye_open_l": 0.75,
+      "eye_open_r": 0.75,
+      "brow_y": -0.1,
+      "brow_tilt": -0.35,
+      "mouth_open": 0.12,
+      "mouth_smile": 0.25,
+      "cheek_blush": 0.9,
+      "head_tilt_deg": 7.0
+    }
+  }
+}

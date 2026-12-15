@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "character_id": "my_character_id",
+  "primary_engine": "voicevox",
+  "fallback_engine": "web_speech_api",
+  "voicevox": {
+    "endpoint": "http://127.0.0.1:50021",
+    "speaker_id": 14,
+    "speed_scale": 1.0,
+    "pitch_scale": 0.0,
+    "intonation_scale": 1.0,
+    "volume_scale": 1.0,
+    "credit_required": "VOICEVOX:<请填写你所选音源的官方署名，例如 VOICEVOX:冥鳴ひまり>"
+  },
+  "web_speech_fallback": {
+    "lang": "zh-CN",
+    "rate": 1.0,
+    "pitch": 1.0
+  },
+  "lip_sync": {
+    "mode": "audio_rms_envelope",
+    "smoothing": 0.32,
+    "min_threshold": 0.02,
+    "max_open": 1.0
+  }
+}
