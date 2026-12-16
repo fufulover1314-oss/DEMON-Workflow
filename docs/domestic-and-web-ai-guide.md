@@ -56,7 +56,11 @@ python tools/demon_workflow.py gen-stage0-kit \
   --char my_char --name-zh "你的角色" --name-en "MyChar" --source-work "作品名" --auto-deepseek
 ```
 打开 `./work/my_char/stage0_kit/`：
-- 若使用 `--auto-deepseek`，将生成的 `character_profile.json` 复制到 `runtime/characters/my_char/character_profile.json`（网页版则把 `01_DEEPSEEK_CHARACTER_RESEARCH_PROMPT.md` 贴给 DeepSeek 网页版拿到 JSON）。
+- 若使用 `--auto-deepseek`（且已先完成 Step 3 `compile-v2`），程序会**自动**把生成的 `character_profile.json` 校验并绑定到 `runtime/characters/my_char/character_profile.json`（无需再手动复制！若先跑了 Step 4 再跑 `compile-v2`，`compile-v2` 也会自动发现并导入；如需取消自动安装可追加 `--no-install`）。
+- 若使用 DeepSeek 网页版，把 `01_DEEPSEEK_CHARACTER_RESEARCH_PROMPT.md` 贴给 DeepSeek 网页版拿到 JSON 保存到 `./work/my_char/stage0_kit/character_profile.json`，然后执行一键绑定（或在运行 Step 5 `patch-expressions` 时自动导入）：
+  ```bash
+  python tools/demon_workflow.py install-profile --char my_char
+  ```
 - 打开 **`02_DOUBAO_IMAGE_PROMPTS_ZH.md`**！
 
 ### Step 5：用豆包 / 即梦生成原画表情图（支持四宫格 AND 单张高稳模式！）

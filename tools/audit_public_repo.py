@@ -154,7 +154,7 @@ def verify_aria_procedural_provenance(repo_root: Path) -> list[str]:
     return errors
 
 
-def audit_repo(repo_root: Path, *, verify_provenance: bool = False) -> dict:
+def audit_repo(repo_root: Path, *, verify_provenance: bool = False, check_lf: bool = False) -> dict:
     errors: list[str] = []
     checked_files = 0
     checked_packs = 0
@@ -192,6 +192,14 @@ def audit_repo(repo_root: Path, *, verify_provenance: bool = False) -> dict:
         for pat in FORBIDDEN_FILE_PATTERNS:
             if pat.search(fp.name) or pat.search(rel):
                 errors.append(f"Forbidden file/path pattern matched: {rel}")
+
+        # Optional strict LF line-ending check (prevents Windows CRLF breaking Linux/macOS SHA-256 manifests)
+        if check_lf and (
+            (fp.suffix.lower() in TEXT_EXTS and fp.suffix.lower() not in {".bat", ".cmd"})
+            or fp.name in {"LICENSE", ".gitignore", ".gitattributes", ".env.example"}
+        ):
+            if b"\r\n" in fp.read_bytes():
+                errors.append(f"CRLF line ending detected (expected LF): {rel}")
 
         # Scan text & JSON contents
         if fp.suffix.lower() in TEXT_EXTS:
@@ -276,6 +284,7 @@ def audit_repo(repo_root: Path, *, verify_provenance: bool = False) -> dict:
         "checked_media_files": checked_media,
         "checked_character_packs": checked_packs,
         "provenance_verified": verify_provenance,
+        "lf_checked": check_lf,
         "errors": errors,
     }
 
@@ -284,8 +293,9 @@ def main():
     ap = argparse.ArgumentParser(description="Audit public repository candidate for secrets, personal paths, copyright safety, and asset provenance")
     ap.add_argument("repo_root", nargs="?", default=".", help="Repository root directory")
     ap.add_argument("--verify-provenance", action="store_true", help="Deterministically rebuild CC0 Aria assets and pixel-verify against repo files")
+    ap.add_argument("--check-lf", action="store_true", help="Fail if any tracked-style text/JSON file uses CRLF line endings instead of LF")
     args = ap.parse_args()
-    res = audit_repo(Path(args.repo_root).resolve(), verify_provenance=args.verify_provenance)
+    res = audit_repo(Path(args.repo_root).resolve(), verify_provenance=args.verify_provenance, check_lf=args.check_lf)
     print(json.dumps(res, ensure_ascii=False, indent=2))
     sys.exit(0 if res["ok"] else 1)
 

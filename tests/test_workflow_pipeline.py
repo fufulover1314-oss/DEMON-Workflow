@@ -12,6 +12,11 @@ Covers:
   08. Stage-0 expression patcher: rejects missing/blank/duplicate-neutral, writes `expressions_rig.json`,
       and rolls back 100% atomically on bad sheet or locked final `expressions_rig.json`
   09. Public repo compliance & anti-tamper provenance scanner (real repo PASS + adversarial counterexamples FAIL)
+  10. Universal Stage-0 prompt kit generator (Doubao/Jimeng + Gemini Web/GPT + mocked --auto-deepseek)
+  11. Expression patcher Doubao compatibility (.jpg/.webp, dividers, corner watermarks, single-slot overrides, shift)
+  12. Cross-platform LF line endings (.gitattributes + CI workflow + Aria manifest LF hashes + CRLF pack-input normalization)
+  13. Upgraded cross-session Memory Bank (v1 migration, restart recall injected into outbound LLM payload, question guard, CRUD & reset)
+  14. Stage-0 profile auto-install, rich personality prompt compilation, pending-profile detection, CLI install-profile & hot reload
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -439,7 +445,7 @@ class TestDemonWorkflowPipeline(unittest.TestCase):
         # 2. Adversarial counterexamples in an isolated temp copy MUST all be rejected!
         with tempfile.TemporaryDirectory() as td:
             copy_rc = Path(td) / "rc_copy"
-            shutil.copytree(REPO_ROOT, copy_rc, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(REPO_ROOT, copy_rc, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
 
             # Counterexample 1: Stray scattered JSON with redistributable=false
             stray = copy_rc / "templates" / "stray_private.json"
@@ -594,6 +600,289 @@ class TestDemonWorkflowPipeline(unittest.TestCase):
             self.assertEqual(erig["character_id"], "aria_doubao")
             for k in ("c01", "c02", "c03", "c04", "c05", "c08"):
                 self.assertIn(k, erig["presets"])
+
+    def test_12_lf_line_endings_and_cross_platform_pack_hashes(self):
+        # 1. Entire repo passes strict LF check & carries .gitattributes + cross-platform CI
+        res = audit_repo(REPO_ROOT, check_lf=True)
+        self.assertTrue(res["ok"], f"LF/audit check failed: {res['errors']}")
+        self.assertTrue((REPO_ROOT / ".gitattributes").is_file())
+        self.assertIn("eol=lf", (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8"))
+        ci_p = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+        self.assertTrue(ci_p.is_file())
+        ci_txt = ci_p.read_text(encoding="utf-8")
+        self.assertIn("ubuntu-latest", ci_txt)
+        self.assertIn("windows-latest", ci_txt)
+
+        # 2. Aria example pack uses exact LF JSON files matching manifest.json SHA-256 & byte lengths
+        aria_pack = REPO_ROOT / "examples" / "open_mascot_aria"
+        for rel in (
+            "animations/rig_config.json",
+            "character.json",
+            "expressions/expressions.json",
+            "voice/voice_config.json",
+            "personality/character_profile.json",
+            "manifest.json",
+        ):
+            self.assertNotIn(b"\r\n", (aria_pack / rel).read_bytes(), f"CRLF leaked in {rel}")
+        val = validate_character_pack(aria_pack, require_public_safe=True)
+        self.assertTrue(val["ok"], f"Aria pack failed validation: {val['errors']}")
+
+        # 3. Building a pack from a CRLF-encoded profile_json normalizes outputs to strict LF
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            raw_psd = root / "sample.psd"
+            rep_psd = root / "rep.psd"
+            build_open_sample(raw_psd)
+            repair_seethrough_psd(raw_psd, rep_psd, merge_lr_for_anime25d=True)
+            crlf_prof = root / "prof_crlf.json"
+            crlf_prof.write_bytes(b'{\r\n  "character_id": "lf_check",\r\n  "display_name": {"zh": "LF"}\r\n}\r\n')
+            out_pack = root / "pack_out"
+            build_character_pack(
+                rep_psd, out_pack,
+                character_id="lf_check", name_zh="LF", name_en="LF",
+                profile_json=crlf_prof,
+            )
+            for jp in out_pack.rglob("*.json"):
+                self.assertNotIn(b"\r\n", jp.read_bytes(), f"build_character_pack wrote CRLF in {jp.name}")
+            self.assertTrue(validate_character_pack(out_pack)["ok"])
+
+    def test_13_memory_bank_cross_session_recall_and_llm_prompt_injection(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            data_dir = root / "data"
+            chars_dir = root / "chars"
+            shutil.copytree(REPO_ROOT / "runtime" / "characters" / "aria", chars_dir / "aria")
+
+            captured_payloads: list[dict] = []
+
+            class _FakeResp:
+                def __init__(self, body_dict: dict):
+                    self._raw = json.dumps(body_dict, ensure_ascii=False).encode("utf-8")
+                    self.status = 200
+                def read(self):
+                    return self._raw
+                def __enter__(self):
+                    return self
+                def __exit__(self, *a):
+                    return False
+
+            orig_urlopen = urllib.request.urlopen
+
+            def fake_urlopen(req, timeout=25):
+                url_str = req.full_url if hasattr(req, "full_url") else str(req)
+                if url_str.startswith("http://127.0.0.1:"):
+                    return orig_urlopen(req, timeout=timeout)
+                payload = json.loads(req.data.decode("utf-8"))
+                captured_payloads.append(payload)
+                if len(captured_payloads) == 1:
+                    reply_obj = {
+                        "reply": "好呀，我记住啦！",
+                        "reply_ja": "うん、覚えたよ！",
+                        "action": "e03",
+                        "mood": "neutral",
+                        "memory_to_save": "养了一只叫团子的橘猫",
+                    }
+                else:
+                    reply_obj = {
+                        "reply": "你喜欢蓝莓酸奶呀，阿明！",
+                        "reply_ja": "ブルーベリーヨーグルトが好きだよね！",
+                        "action": "e03",
+                        "mood": "neutral",
+                        "memory_to_save": "",
+                    }
+                return _FakeResp({"choices": [{"message": {"content": json.dumps(reply_obj, ensure_ascii=False)}}]})
+
+            def http_json(port: int, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+                data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+                headers = {"Content-Type": "application/json"} if data is not None else {}
+                req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=headers, method=method)
+                try:
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        return r.status, json.loads(r.read().decode("utf-8"))
+                except urllib.error.HTTPError as e:
+                    return e.code, json.loads(e.read().decode("utf-8"))
+
+            env_patch = {"DEEPSEEK_API_KEY": "test_dummy_ds_key_for_memory_recall", "OPENAI_API_KEY": "", "LLM_BASE_URL": ""}
+            with mock.patch.dict("os.environ", env_patch), \
+                 mock.patch.object(rt_server.urllib.request, "urlopen", side_effect=fake_urlopen):
+                # Session 1: save blueberry yogurt preference, nickname, dislike, plus LLM memory_to_save
+                pool1 = rt_server.CharacterPool(mock=False, default_voice_mode="mute", chars_dir=chars_dir, data_dir=data_dir)
+                srv1 = rt_server.ThreadingHTTPServer(("127.0.0.1", 0), rt_server.make_handler(pool1, rt_server.VoicevoxManager()))
+                t1 = threading.Thread(target=srv1.serve_forever, daemon=True)
+                t1.start()
+                try:
+                    port1 = srv1.server_address[1]
+                    code, r1 = http_json(port1, "POST", "/api/brain/chat", {"character_id": "aria", "message": "记住，我喜欢蓝莓酸奶。", "skip_tts": True})
+                    self.assertEqual(code, 200)
+                    code, _ = http_json(port1, "POST", "/api/brain/chat", {"character_id": "aria", "message": "以后叫我阿明，我不喜欢香菜。", "skip_tts": True})
+                    self.assertEqual(code, 200)
+                finally:
+                    srv1.shutdown()
+                    srv1.server_close()
+
+                # Session 2 (brand new server & pool simulating full restart!): ask "我喜欢什么？"
+                captured_payloads.clear()
+                pool2 = rt_server.CharacterPool(mock=False, default_voice_mode="mute", chars_dir=chars_dir, data_dir=data_dir)
+                srv2 = rt_server.ThreadingHTTPServer(("127.0.0.1", 0), rt_server.make_handler(pool2, rt_server.VoicevoxManager()))
+                t2 = threading.Thread(target=srv2.serve_forever, daemon=True)
+                t2.start()
+                try:
+                    port2 = srv2.server_address[1]
+                    code, r2 = http_json(port2, "POST", "/api/brain/chat", {"character_id": "aria", "message": "我喜欢什么？", "skip_tts": True})
+                    self.assertEqual(code, 200)
+                    self.assertEqual(len(captured_payloads), 1)
+                    sys_msg = captured_payloads[0]["messages"][0]["content"]
+                    self.assertIn("蓝莓酸奶", sys_msg, f"Recalled preference missing from LLM system prompt:\n{sys_msg}")
+                    self.assertIn("阿明", sys_msg)
+                    self.assertIn("香菜", sys_msg)
+                    # Question "我喜欢什么？" MUST NOT be stored as a preference!
+                    prefs = r2["memory"]["user_profile"]["preferences"]
+                    self.assertFalse(any("什么" in p for p in prefs), f"Question polluted preferences: {prefs}")
+                    self.assertTrue(any("蓝莓酸奶" in m["content"] for m in r2["recalled_memories"]))
+
+                    # Verify LLM-returned memory_to_save was persisted too
+                    code, mlist = http_json(port2, "GET", "/api/brain/memories?char=aria&q=" + urllib.parse.quote("橘猫"))
+                    self.assertEqual(code, 200)
+                    self.assertTrue(any("团子" in m["content"] for m in mlist["memories"]))
+
+                    # Manual POST + single DELETE + full RESET
+                    code, added = http_json(port2, "POST", "/api/brain/memories", {"character_id": "aria", "content": "周末想去海边", "category": "promise", "importance": 5})
+                    self.assertEqual(code, 200)
+                    mem_id = added["entry"]["id"]
+                    code, deleted = http_json(port2, "DELETE", f"/api/brain/memories/{mem_id}?char=aria")
+                    self.assertEqual(code, 200)
+                    self.assertFalse(any(m["id"] == mem_id for m in deleted["memory"]["memories"]))
+
+                    code, wiped = http_json(port2, "POST", "/api/brain/reset", {"character_id": "aria"})
+                    self.assertEqual(code, 200)
+                    self.assertEqual(wiped["memory"]["memories"], [])
+                    self.assertEqual(wiped["memory"]["notes"], [])
+                    self.assertEqual(wiped["memory"]["user_profile"]["preferences"], [])
+                finally:
+                    srv2.shutdown()
+                    srv2.server_close()
+
+            # Legacy v1 flat notes auto-migration
+            v1_path = root / "legacy_v1.json"
+            v1_path.write_text(json.dumps({
+                "nickname": "伙伴",
+                "bond": 35,
+                "visits": 3,
+                "last_visit_date": "2026-12-01",
+                "notes": ["[2026-12-01] 记住，我喜欢抹茶拿铁。"],
+            }, ensure_ascii=False), encoding="utf-8", newline="\n")
+            migrated = rt_server.CharacterMemory(v1_path)
+            ctx, rec = migrated.build_memory_context("我喜欢喝什么？")
+            self.assertIn("抹茶拿铁", ctx)
+            self.assertTrue(any("抹茶拿铁" in m["content"] for m in rec))
+
+    def test_14_stage0_profile_auto_install_binding_and_rich_prompt(self):
+        import stage0_prompt_kit as s0kit
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            rt_chars = root / "runtime_chars"
+            work_dir = root / "work"
+            char_dir = rt_chars / "heroine_z"
+            shutil.copytree(REPO_ROOT / "runtime" / "characters" / "aria", char_dir)
+            (char_dir / "character_profile.json").unlink()
+            mp = char_dir / "assets" / "rig_manifest.json"
+            mdata = json.loads(mp.read_text(encoding="utf-8"))
+            mdata["character_id"] = "heroine_z"
+            mp.write_text(json.dumps(mdata, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+            ep = char_dir / "expressions_rig.json"
+            edata = json.loads(ep.read_text(encoding="utf-8"))
+            edata["character_id"] = "heroine_z"
+            ep.write_text(json.dumps(edata, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+
+            mock_payload = {
+                "character_profile": {
+                    "schema_version": "2.0.0",
+                    "character_id": "heroine_z",
+                    "display_name": {"zh": "星野凌", "en": "Rin"},
+                    "redistributable": False,
+                    "lore_and_relationships": {
+                        "source_work": "星空物语",
+                        "worldview": "悬浮于云海之上的百年天文台",
+                        "former_party": "启蒙导师白泽教授",
+                        "current_party": "同住天文台的记录员",
+                        "signature_gags": ["看星星看到忘记关望远镜"],
+                    },
+                    "personality": {
+                        "archetype": "嘴硬心软的天文台守望者",
+                        "traits": ["严谨克制", "面对流星雨会破防"],
+                        "likes": ["热可可", "流星雨"],
+                        "dislikes": ["阴雨天"],
+                        "boundaries": ["绝不主动辱骂用户"],
+                        "speech_style": {
+                            "tone": "calm, poetic, slightly tsundere",
+                            "address_user_as": "观测员",
+                            "verbal_habits": ["今夜的星象很安静呢。"],
+                        },
+                        "system_prompt_template": "用克制而温柔的语气回复。",
+                    },
+                    "interaction_reactions": {
+                        "head_pat": {"emotion": "shy", "sample_lines": ["别、别趁观测时摸我的头。"]},
+                    },
+                },
+                "expressions": [
+                    {"id": "c02", "label": "星光得意", "zh_prompt": "半眯得意", "en_prompt": "smug"},
+                    {"id": "c03", "label": "星屑委屈", "zh_prompt": "含泪委屈", "en_prompt": "teary"},
+                    {"id": "c04", "label": "急眼大哭", "zh_prompt": "紧闭大哭", "en_prompt": "cry"},
+                    {"id": "c05", "label": "放空呆滞", "zh_prompt": "豆豆眼", "en_prompt": "dot eyes"},
+                ],
+            }
+
+            kit_dir = work_dir / "heroine_z" / "stage0_kit"
+            # 1. With install_to_runtime=False, runtime stays missing and pool flags pending_stage0_profile=True
+            with mock.patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test_dummy_ds_token_123456"}), \
+                 mock.patch.object(s0kit, "call_deepseek_stage0_research", return_value=mock_payload):
+                res_no = s0kit.generate_stage0_kit(
+                    "heroine_z", "星野凌", "Rin", "星空物语", kit_dir,
+                    auto_deepseek=True, install_to_runtime=False, runtime_chars_dir=rt_chars,
+                )
+            self.assertFalse(res_no["runtime_profile_installed"])
+            self.assertFalse((char_dir / "character_profile.json").is_file())
+
+            pool = rt_server.CharacterPool(mock=True, chars_dir=rt_chars, data_dir=root / "data", work_dir=work_dir)
+            pool.get("heroine_z")
+            meta_before = pool.profile_meta("heroine_z")
+            self.assertEqual(meta_before["profile_status"], "missing")
+            self.assertTrue(meta_before["pending_stage0_profile"])
+
+            # 2. With default install_to_runtime=True, gen-stage0-kit auto-installs straight into runtime (LF!)
+            with mock.patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test_dummy_ds_token_123456"}), \
+                 mock.patch.object(s0kit, "call_deepseek_stage0_research", return_value=mock_payload):
+                res_yes = s0kit.generate_stage0_kit(
+                    "heroine_z", "星野凌", "Rin", "星空物语", kit_dir,
+                    auto_deepseek=True, runtime_chars_dir=rt_chars,
+                )
+            self.assertTrue(res_yes["runtime_profile_installed"])
+            installed_p = char_dir / "character_profile.json"
+            self.assertTrue(installed_p.is_file())
+            self.assertNotIn(b"\r\n", installed_p.read_bytes())
+
+            # 3. Hot reload & verify rich Stage-0 fields are actually compiled into the LLM system prompt!
+            rel_res = pool.reload("heroine_z")
+            self.assertEqual(rel_res["profile_status"], "custom")
+            self.assertFalse(rel_res["pending_stage0_profile"])
+            brain, _, _, _ = pool.get("heroine_z")
+            for needle in ("嘴硬心软的天文台守望者", "悬浮于云海之上的百年天文台", "热可可", "阴雨天", "绝不主动辱骂用户", "观测员", "别趁观测时摸我的头"):
+                self.assertIn(needle, brain.system_prompt)
+
+            # 4. CLI install-profile subcommand also works cleanly
+            installed_p.unlink()
+            proc = subprocess.run(
+                [
+                    sys.executable, "-B", str(TOOLS_DIR / "demon_workflow.py"),
+                    "install-profile", "--char", "heroine_z",
+                    "--profile", str(kit_dir / "character_profile.json"),
+                    "--runtime-dir", str(rt_chars),
+                ],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(installed_p.is_file())
 
 
 if __name__ == "__main__":

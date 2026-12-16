@@ -400,9 +400,9 @@ def build_character_pack(
         default_zoom = 1.05
         focus_center = [round((union_bbox[0] + union_bbox[2]) * 0.5 / W, 4), round(min(0.55, max(0.38, face_center[1] + 0.24)), 4)]
 
-    # Write expressions.json
+    # Write expressions.json (strict LF for cross-platform SHA-256 consistency)
     expr_rel = "expressions/expressions.json"
-    (pack_dir / expr_rel).write_text(json.dumps(DEFAULT_EXPRESSIONS, ensure_ascii=False, indent=2), encoding="utf-8")
+    (pack_dir / expr_rel).write_text(json.dumps(DEFAULT_EXPRESSIONS, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
     # Write animations/rig_config.json (optionally merging Anime2.5DRig exported JSON)
     anime25d_ref = None
@@ -431,23 +431,25 @@ def build_character_pack(
         "anime25drig_snapshot": anime25d_ref,
     }
     rig_rel = "animations/rig_config.json"
-    (pack_dir / rig_rel).write_text(json.dumps(rig_cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    (pack_dir / rig_rel).write_text(json.dumps(rig_cfg, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
-    # Write personality/character_profile.json
+    # Write personality/character_profile.json (normalize to LF so manifest hashes stay cross-platform)
     pers_rel = "personality/character_profile.json"
     if profile_json is not None and profile_json.is_file():
-        shutil.copy2(profile_json, pack_dir / pers_rel)
+        prof_text = profile_json.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        (pack_dir / pers_rel).write_text(prof_text, encoding="utf-8", newline="\n")
     else:
         prof = default_profile(character_id, name_zh, name_en, redistributable)
-        (pack_dir / pers_rel).write_text(json.dumps(prof, ensure_ascii=False, indent=2), encoding="utf-8")
+        (pack_dir / pers_rel).write_text(json.dumps(prof, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
-    # Write voice/voice_config.json
+    # Write voice/voice_config.json (normalize to LF)
     voice_rel = "voice/voice_config.json"
     if voice_json is not None and voice_json.is_file():
-        shutil.copy2(voice_json, pack_dir / voice_rel)
+        voice_text = voice_json.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        (pack_dir / voice_rel).write_text(voice_text, encoding="utf-8", newline="\n")
     else:
         vc = default_voice_config(character_id)
-        (pack_dir / voice_rel).write_text(json.dumps(vc, ensure_ascii=False, indent=2), encoding="utf-8")
+        (pack_dir / voice_rel).write_text(json.dumps(vc, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
     # Write character.json
     display_name = {"zh": name_zh, "en": name_en}
@@ -494,7 +496,7 @@ def build_character_pack(
         "layers": layer_entries,
         "paths": paths_obj,
     }
-    (pack_dir / "character.json").write_text(json.dumps(character_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    (pack_dir / "character.json").write_text(json.dumps(character_doc, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
     # Build SHA-256 manifest.json covering EVERY file in the pack except manifest.json itself
     file_records = []
@@ -517,7 +519,7 @@ def build_character_pack(
         "total_bytes": sum(r["bytes"] for r in file_records),
         "files": file_records,
     }
-    (pack_dir / "manifest.json").write_text(json.dumps(manifest_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    (pack_dir / "manifest.json").write_text(json.dumps(manifest_doc, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
     return {
         "pack_dir": str(pack_dir),

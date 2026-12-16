@@ -74,6 +74,7 @@ def call_deepseek_stage0_research(
     "copyright_notice": "仅供个人本地体验使用；若未取得原作再分发授权，请勿上传至公开仓库。",
     "lore_and_relationships": {{
       "source_work": "{source_work or name_zh}",
+      "worldview": "一句话概括所属世界观与身份背景",
       "former_party": "重要过往羁绊或师承",
       "current_party": "当前重要伙伴或宿敌",
       "signature_gags": ["经典名场面/梗1", "经典名场面/梗2", "经典名场面/梗3"]
@@ -81,12 +82,21 @@ def call_deepseek_stage0_research(
     "personality": {{
       "archetype": "一句话核心人设定位",
       "traits": ["性格特征1", "性格特征2", "性格特征3", "性格特征4"],
+      "likes": ["明确喜欢的事物1", "明确喜欢的事物2"],
+      "dislikes": ["明确讨厌或回避的事物1", "明确讨厌的事物2"],
+      "boundaries": ["绝不能 OOC 的底线1", "绝不能 OOC 的底线2"],
       "speech_style": {{
         "tone": "英文语气关键词",
         "avg_sentence_length": "short_to_medium",
+        "address_user_as": "对用户的称呼（如 伙伴/你/契约者）",
         "verbal_habits": ["标志性口癖1", "标志性口癖2", "标志性口癖3"]
       }},
       "system_prompt_template": "给桌宠 AI 大脑的角色扮演提示词（2-3句，严禁括号动作描写）"
+    }},
+    "interaction_reactions": {{
+      "head_pat": {{"emotion": "shy", "sample_lines": ["被摸头时的典型反应台词1", "台词2"]}},
+      "poke": {{"emotion": "angry", "sample_lines": ["被戳时的典型反应台词1", "台词2"]}},
+      "idle_long": {{"emotion": "sleepy", "sample_lines": ["久未互动时的典型台词1", "台词2"]}}
     }}
   }},
   "expressions": [
@@ -138,6 +148,105 @@ DEFAULT_12_EXPRS = [
 ]
 
 
+TEMPLATE_PLACEHOLDER_MARKERS = (
+    "在这里填写角色定位",
+    "你的角色中文名",
+    "性格特征一",
+    "my_character_id",
+)
+
+
+def is_template_profile(profile: dict | None) -> bool:
+    """Return True if a profile dict is empty or still holds unedited template placeholders."""
+    if not isinstance(profile, dict) or not profile:
+        return True
+    blob = json.dumps(profile, ensure_ascii=False)
+    return any(m in blob for m in TEMPLATE_PLACEHOLDER_MARKERS)
+
+
+def install_character_profile(
+    profile_src: Path,
+    char_id: str,
+    *,
+    runtime_chars_dir: Path | None = None,
+    create_dir: bool = False,
+    backup: bool = True,
+    only_if_missing_or_template: bool = False,
+) -> dict:
+    """
+    Validate, normalize to LF, and atomically bind a Stage-0 `character_profile.json`
+    into `runtime/characters/<char_id>/character_profile.json`.
+    """
+    cid = (char_id or "").strip().lower()
+    if not cid:
+        raise ValueError("char_id must be non-empty")
+    if not profile_src.is_file():
+        raise FileNotFoundError(f"Profile JSON not found: {profile_src}")
+
+    raw_text = profile_src.read_text(encoding="utf-8")
+    obj = json.loads(raw_text)
+    if not isinstance(obj, dict):
+        raise ValueError(f"Profile JSON must be an object: {profile_src}")
+
+    if not obj.get("character_id"):
+        obj["character_id"] = cid
+
+    rt_root = Path(runtime_chars_dir) if runtime_chars_dir is not None else (REPO_ROOT / "runtime" / "characters")
+    target_dir = rt_root / cid
+    if not target_dir.is_dir():
+        if create_dir:
+            target_dir.mkdir(parents=True, exist_ok=True)
+        else:
+            return {
+                "installed": False,
+                "reason": "runtime_character_dir_not_found",
+                "target": str(target_dir / "character_profile.json"),
+            }
+
+    target = target_dir / "character_profile.json"
+    if target.is_file() and only_if_missing_or_template:
+        try:
+            existing = json.loads(target.read_text(encoding="utf-8"))
+        except Exception:
+            existing = None
+        if not is_template_profile(existing):
+            return {
+                "installed": False,
+                "reason": "existing_custom_profile_preserved",
+                "target": str(target),
+            }
+
+    normalized = json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
+    if target.is_file():
+        old_txt = target.read_text(encoding="utf-8").replace("\r\n", "\n")
+        if old_txt == normalized:
+            return {
+                "installed": True,
+                "unchanged": True,
+                "target": str(target),
+                "source": str(profile_src),
+            }
+        if backup:
+            try:
+                old_obj = json.loads(old_txt)
+            except Exception:
+                old_obj = None
+            if not is_template_profile(old_obj):
+                bak = target.with_suffix(".json.bak")
+                bak.write_text(old_txt, encoding="utf-8", newline="\n")
+
+    tmp = target.with_suffix(".json.tmp")
+    tmp.write_text(normalized, encoding="utf-8", newline="\n")
+    tmp.replace(target)
+    return {
+        "installed": True,
+        "unchanged": False,
+        "target": str(target),
+        "source": str(profile_src),
+        "character_id": obj.get("character_id", cid),
+    }
+
+
 def generate_stage0_kit(
     char_id: str,
     name_zh: str,
@@ -147,6 +256,9 @@ def generate_stage0_kit(
     *,
     anchor_hint: str = "",
     auto_deepseek: bool = False,
+    install_to_runtime: bool = True,
+    runtime_chars_dir: Path | None = None,
+    create_runtime_dir: bool = False,
 ) -> dict:
     """Generate complete DeepSeek + Doubao/Jimeng + Gemini Web/ChatGPT Stage-0 prompt kit."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -155,6 +267,7 @@ def generate_stage0_kit(
     expr_items = list(DEFAULT_12_EXPRS)
     deepseek_used = False
     profile_written = ""
+    install_result: dict | None = None
 
     if auto_deepseek:
         _load_dotenv_if_present()
@@ -167,9 +280,18 @@ def generate_stage0_kit(
         deepseek_used = True
 
         if isinstance(ds_data.get("character_profile"), dict):
+            prof_obj = dict(ds_data["character_profile"])
+            prof_obj.setdefault("character_id", char_id.strip().lower())
             prof_path = out_dir / "character_profile.json"
-            prof_path.write_text(json.dumps(ds_data["character_profile"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            prof_path.write_text(json.dumps(prof_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
             profile_written = str(prof_path)
+            if install_to_runtime:
+                install_result = install_character_profile(
+                    prof_path,
+                    char_id,
+                    runtime_chars_dir=runtime_chars_dir,
+                    create_dir=create_runtime_dir,
+                )
 
         ds_exprs = ds_data.get("expressions") or []
         if isinstance(ds_exprs, list) and len(ds_exprs) >= 4:
@@ -198,14 +320,18 @@ def generate_stage0_kit(
 ```text
 请先联网检索动漫/游戏角色「{name_zh}（{name_en}）」（出处：{source_work or '请自动识别原作出处'}）的官方设定、动画/游戏原画表情与高人气二创表情包，然后严格按以下要求输出两部分内容：
 
-【第一部分】输出一份可直接保存为 `character_profile.json` 的纯 JSON（包含原作出处、重要伙伴/羁绊、3-5 个标志性名场面梗、口癖、原作画风视觉禁忌，并将 `"character_id"` 设为 `"{char_id}"`，`"redistributable"` 设为 `false`）。
+【第一部分】输出一份可直接保存为 `character_profile.json` 的纯 JSON（包含原作出处、世界观、重要伙伴/羁绊、3-5 个标志性名场面梗、明确喜好 likes、厌恶 dislikes、不可 OOC 的底线 boundaries、口癖、摸头/戳一戳/久未互动示例台词，并将 `"character_id"` 设为 `"{char_id}"`，`"redistributable"` 设为 `false`）。
+> 若为 **Galgame 角色**：请一并粘贴该角色的代表性剧本片段/台词，让 AI 直接基于原作台词深剖性格，并用游戏原画差分立绘作为表情参考。
+
+保存后执行一键绑定到运行时：
+`python tools/demon_workflow.py install-profile --char {char_id} --profile ./work/{char_id}/stage0_kit/character_profile.json`
 
 【第二部分】基于原作神态，为「{name_zh}」精选 12 套最适合 2.5D 桌宠互动的标志性表情（编号 c02 到 c13，严禁使用蓝色卡通水滴汗珠 Emoji），按 3 组（每组 4 个）列出每个表情的：
 1. 4 字中文表情名；
 2. 适合粘贴进【豆包 / 即梦】参考图生图的精准中文五官描述（仅改变眉、眼、嘴、腮红/泪光/额头阴影，禁止改变发型、服饰和视角）；
 3. 适合粘贴进【Gemini 网页版 / ChatGPT】的对应英文五官描述。
 ```
-""", encoding="utf-8")
+""", encoding="utf-8", newline="\n")
 
     # 2. Doubao / Jimeng Chinese Image Generation Prompts (BOTH 2x2 Grid & Single-Image Fallback!)
     batches = [
@@ -255,7 +381,7 @@ def generate_stage0_kit(
         zh_lines.append(f"- **`{cid}.png`（{lbl}）**：")
         zh_lines.append(f"  `严格保持上传参考图「{name_zh}」的头部位置、大小、发型、耳朵、衣领、肤色、纯白背景和二次元赛璐璐线稿完全不变，不要添加文字、边框或手部，仅将面部表情修改为【{lbl}】：{zhp}。`")
     p2 = out_dir / "02_DOUBAO_IMAGE_PROMPTS_ZH.md"
-    p2.write_text("\n".join(zh_lines) + "\n", encoding="utf-8")
+    p2.write_text("\n".join(zh_lines) + "\n", encoding="utf-8", newline="\n")
 
     # 3. Gemini Web (Nano Banana) / ChatGPT English Prompts
     en_lines = [
@@ -287,15 +413,34 @@ def generate_stage0_kit(
     for cid, lbl, _, enp in expr_items:
         en_lines.append(f"- **`{cid}.png` ({lbl})**: `Edit the uploaded reference portrait of {name_en} keeping exact head framing, hair, ears, collar, skin tone, pure white background, and anime line art identical (no text, no hands, no emoji icons); ONLY change facial expression to: {enp}.`")
     p3 = out_dir / "03_GEMINI_GPT_IMAGE_PROMPTS_EN.md"
-    p3.write_text("\n".join(en_lines) + "\n", encoding="utf-8")
+    p3.write_text("\n".join(en_lines) + "\n", encoding="utf-8", newline="\n")
 
-    return {
+    # Also auto-sync an existing web-generated character_profile.json if user saved it into out_dir beforehand
+    existing_prof = out_dir / "character_profile.json"
+    if not auto_deepseek and install_to_runtime and existing_prof.is_file():
+        install_result = install_character_profile(
+            existing_prof,
+            char_id,
+            runtime_chars_dir=runtime_chars_dir,
+            create_dir=create_runtime_dir,
+            only_if_missing_or_template=True,
+        )
+
+    out_payload = {
         "ok": True,
         "character_id": char_id,
         "out_dir": str(out_dir),
         "deepseek_auto_used": deepseek_used,
         "generated_files": [str(p1), str(p2), str(p3)] + ([profile_written] if profile_written else []),
+        "runtime_profile_installed": bool(install_result and install_result.get("installed")),
+        "runtime_profile_target": (install_result or {}).get("target", ""),
     }
+    if install_result and not install_result.get("installed") and profile_written:
+        out_payload["runtime_profile_note"] = (
+            "Runtime character directory does not exist yet; run `compile-v2` (auto-binds) "
+            f"or `python tools/demon_workflow.py install-profile --char {char_id}` after compiling."
+        )
+    return out_payload
 
 
 def main() -> int:
@@ -307,9 +452,13 @@ def main() -> int:
     ap.add_argument("--out-dir", default="", help="Output folder (default: ./work/<char>/stage0_kit)")
     ap.add_argument("--anchor-hint", default="", help="Optional path hint for face_anchor_512.png")
     ap.add_argument("--auto-deepseek", action="store_true", help="Call DeepSeek API from .env to auto-tailor character profile & prompts")
+    ap.add_argument("--no-install", action="store_true", help="Do not auto-copy generated character_profile.json into runtime/characters/<char>/")
+    ap.add_argument("--runtime-dir", default="", help="Override runtime characters directory (default: ./runtime/characters)")
+    ap.add_argument("--create-runtime-dir", action="store_true", help="Create runtime/characters/<char>/ if it does not exist yet when installing profile")
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir) if args.out_dir else (REPO_ROOT / "work" / args.char / "stage0_kit")
+    rt_dir = Path(args.runtime_dir) if args.runtime_dir else None
     try:
         res = generate_stage0_kit(
             args.char,
@@ -319,6 +468,9 @@ def main() -> int:
             out_dir,
             anchor_hint=args.anchor_hint,
             auto_deepseek=args.auto_deepseek,
+            install_to_runtime=not args.no_install,
+            runtime_chars_dir=rt_dir,
+            create_runtime_dir=args.create_runtime_dir,
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0

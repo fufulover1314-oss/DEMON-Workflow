@@ -123,5 +123,5 @@ def batch_prepare(input_path: Path, out_dir: Path, max_side: int = 1600) -> dict
         "items": results,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "source_prep_report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "source_prep_report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
     return summary

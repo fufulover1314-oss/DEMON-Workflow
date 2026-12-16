@@ -382,7 +382,7 @@ def repair_seethrough_psd(
     }
     if diag_dir is not None:
         (diag_dir / f"{out_psd.stem}_repair_report.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n"
         )
     return result
 

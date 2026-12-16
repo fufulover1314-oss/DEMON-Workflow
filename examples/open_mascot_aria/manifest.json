@@ -1,25 +1,25 @@
 {
   "schema_version": "1.0.0",
   "character_id": "open_mascot_aria",
-  "generated_at_utc": "2026-12-15T07:11:50Z",
+  "generated_at_utc": "2026-12-16T15:41:55Z",
   "source_psd_sha256": "19b06934a0bf167bcc8159b6f9632906c6ade58eb0bf78108a0f7a6136dc379d",
   "file_count": 22,
-  "total_bytes": 5189139,
+  "total_bytes": 5188695,
   "files": [
     {
       "path": "animations/rig_config.json",
-      "bytes": 597,
-      "sha256": "397a7500db549683f0e376cef29d73666bdc4f535e079ef900ec3ab3b425b79a"
+      "bytes": 571,
+      "sha256": "d295ce42e6e201ffc48294eb27da2d38b91af63e74d34c8d4a460f6078efbd2b"
     },
     {
       "path": "character.json",
-      "bytes": 5993,
-      "sha256": "b7eb09f9b214a5afb48a634b719ad06c14096da0be16f58e5fb18ffc8e10033b"
+      "bytes": 5681,
+      "sha256": "38b83e9918bc28ca68773e20361b572039afd7dc2db3456d303c7088154df166"
     },
     {
       "path": "expressions/expressions.json",
-      "bytes": 1925,
-      "sha256": "d8425c53599145cac59328b00e653cff7635c3a7783d704729bb2180d00ebaf8"
+      "bytes": 1844,
+      "sha256": "808ab4feab167f47e2d463c482868af4e83350979fa402c5d98b8afc6a8a6a40"
     },
     {
       "path": "layers/00_back_hair.png",
@@ -113,8 +113,8 @@
     },
     {
       "path": "voice/voice_config.json",
-      "bytes": 617,
-      "sha256": "42040cc8d66cd1781878bebad6c85ddf1a220b90d549e843dcee3da04eb6270b"
+      "bytes": 592,
+      "sha256": "0fbfc6b87b6f25f41a49f29c8760a332f03e6d1561e2f35b49b929a158d91262"
     }
   ]
 }

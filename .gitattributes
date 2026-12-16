@@ -1,0 +1,40 @@
+# Enforce consistent LF line endings across Windows, Linux, and macOS so SHA-256
+# manifests in Character Packs (e.g. examples/open_mascot_aria/manifest.json)
+# match identically regardless of the platform's git core.autocrlf setting.
+* text=auto eol=lf
+
+*.py text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.ts text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.sh text eol=lf
+*.example text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+LICENSE text eol=lf
+
+# Keep Windows batch scripts native CRLF if any are ever added
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets (never alter bytes)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.bmp binary
+*.ico binary
+*.psd binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.mp4 binary

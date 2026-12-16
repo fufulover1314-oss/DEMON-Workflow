@@ -819,14 +819,25 @@ def compile_v2_character(
         "theme": theme,
     }
 
-    # Copy profile & voice configs into character folder
+    # Copy profile & voice configs into character folder (strict LF; preserve existing custom profile)
+    dst_profile = out_root / "character_profile.json"
     if profile_json and profile_json.is_file():
-        (out_root / "character_profile.json").write_text(profile_json.read_text(encoding="utf-8"), encoding="utf-8")
+        prof_txt = profile_json.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        dst_profile.write_text(prof_txt, encoding="utf-8", newline="\n")
+    elif not dst_profile.is_file():
+        # Auto-discover Stage-0 generated profile under work/<char_id>/stage0_kit/ if user ran gen-stage0-kit first
+        repo_root = Path(__file__).resolve().parent.parent
+        cand_profile = repo_root / "work" / char_id / "stage0_kit" / "character_profile.json"
+        if cand_profile.is_file() and out_root.resolve().parent == (repo_root / "runtime" / "characters").resolve():
+            prof_txt = cand_profile.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+            dst_profile.write_text(prof_txt, encoding="utf-8", newline="\n")
+            print(f"[v2_compiler] AUTO-BOUND Stage-0 profile -> {dst_profile}", flush=True)
     if voice_json and voice_json.is_file():
-        (out_root / "voice_config.json").write_text(voice_json.read_text(encoding="utf-8"), encoding="utf-8")
+        voice_txt = voice_json.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        (out_root / "voice_config.json").write_text(voice_txt, encoding="utf-8", newline="\n")
 
     man_path = out_root / "assets" / "rig_manifest.json"
-    man_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    man_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
     # Build visual QA composite + 8-mouth verification sheet!
     comp = Image.new("RGBA", (CANVAS_W, CANVAS_H), (22, 26, 40, 255))
@@ -908,7 +919,7 @@ def compile_v2_character(
     anchor_512 = white_full.crop((ax0, ay0, ax0 + 512, ay0 + 512)).convert("RGB")
     anchor_512.save(stage0_dir / "face_anchor_512.png")
     manifest["stage0_anchor_box"] = [ax0, ay0, 512]
-    man_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    man_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
     print(f"[v2_compiler] DONE -> {man_path} | meshes={[m['key'] for m in mesh_defs]} | face_rect={face_rect} | stage0_anchor={[ax0, ay0, 512]}", flush=True)
     return manifest

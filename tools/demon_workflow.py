@@ -11,6 +11,7 @@ Subcommands:
   run-from-psd     One-shot pipeline: repair-psd -> build-pack -> validate-pack
   compile-v2       Compile repaired PSD into V2.5 2K WebGL2 ArtMesh character + Stage-0 anchor
   gen-stage0-kit   Generate copy-paste Stage-0 prompts for DeepSeek, Doubao/Jimeng, Gemini Web & GPT
+  install-profile  Validate and bind a Stage-0 character_profile.json into runtime/characters/<char>/
   patch-expressions Align Stage-0 2x2 or single-image expressions (.png/.jpg/.webp) into overlays & mouths
   serve            Launch standalone V2.5 WebGL2 + AI Companion server on 127.0.0.1
   preview          Alias for `serve` (auto-compiles v1 PSD packs if needed)
@@ -240,7 +241,34 @@ def cmd_gen_stage0_kit(args: argparse.Namespace) -> int:
         cmd.extend(["--anchor-hint", args.anchor_hint])
     if args.auto_deepseek:
         cmd.append("--auto-deepseek")
+    if getattr(args, "no_install", False):
+        cmd.append("--no-install")
+    if getattr(args, "runtime_dir", ""):
+        cmd.extend(["--runtime-dir", str(args.runtime_dir)])
+    if getattr(args, "create_runtime_dir", False):
+        cmd.append("--create-runtime-dir")
     return subprocess.call(cmd)
+
+
+def cmd_install_profile(args: argparse.Namespace) -> int:
+    from stage0_prompt_kit import install_character_profile
+
+    repo_root = TOOLS_DIR.parent
+    prof_src = Path(args.profile) if args.profile else (repo_root / "work" / args.char / "stage0_kit" / "character_profile.json")
+    rt_dir = Path(args.runtime_dir) if args.runtime_dir else None
+    try:
+        res = install_character_profile(
+            prof_src,
+            args.char,
+            runtime_chars_dir=rt_dir,
+            create_dir=bool(args.create_dir),
+            backup=not bool(args.no_backup),
+        )
+        print(json.dumps({"ok": bool(res.get("installed")), **res}, ensure_ascii=False, indent=2))
+        return 0 if res.get("installed") else 1
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
 
 
 def cmd_patch_expressions(args: argparse.Namespace) -> int:
@@ -253,7 +281,23 @@ def cmd_patch_expressions(args: argparse.Namespace) -> int:
         cmd.extend(["--char-dir", str(args.char_dir)])
     if args.skip_esrgan:
         cmd.append("--skip-esrgan")
-    return subprocess.call(cmd)
+    rc = subprocess.call(cmd)
+    if rc == 0:
+        # Auto-sync pending Stage-0 character_profile.json if runtime still lacks a custom profile
+        repo_root = TOOLS_DIR.parent
+        cand_prof = repo_root / "work" / args.char / "stage0_kit" / "character_profile.json"
+        if cand_prof.is_file():
+            from stage0_prompt_kit import install_character_profile
+            rt_dir = Path(args.char_dir).resolve().parent if args.char_dir else None
+            try:
+                inst = install_character_profile(
+                    cand_prof, args.char, runtime_chars_dir=rt_dir, only_if_missing_or_template=True
+                )
+                if inst.get("installed") and not inst.get("unchanged"):
+                    print(f"[demon_workflow] AUTO-BOUND Stage-0 profile -> {inst['target']}", flush=True)
+            except Exception as e:
+                print(f"[demon_workflow] WARN: could not auto-bind {cand_prof}: {e}", file=sys.stderr)
+    return rc
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -503,7 +547,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out-dir", default="")
     p.add_argument("--anchor-hint", default="")
     p.add_argument("--auto-deepseek", action="store_true")
+    p.add_argument("--no-install", action="store_true", help="Do not auto-copy generated character_profile.json into runtime/characters/<char>/")
+    p.add_argument("--runtime-dir", default="", help="Override runtime characters root directory")
+    p.add_argument("--create-runtime-dir", action="store_true", help="Create runtime character directory if missing")
     p.set_defaults(func=cmd_gen_stage0_kit)
+
+    p = sub.add_parser("install-profile", help="Validate and bind a Stage-0 character_profile.json into runtime/characters/<char>/")
+    p.add_argument("--char", required=True)
+    p.add_argument("--profile", default="", help="Path to character_profile.json (default: ./work/<char>/stage0_kit/character_profile.json)")
+    p.add_argument("--runtime-dir", default="", help="Override runtime characters root directory")
+    p.add_argument("--create-dir", action="store_true", help="Create runtime/characters/<char>/ if missing")
+    p.add_argument("--no-backup", action="store_true", help="Do not create .bak when overwriting an existing custom profile")
+    p.set_defaults(func=cmd_install_profile)
 
     p = sub.add_parser("patch-expressions", help="Sub-pixel align Stage-0 2x2 or single-image expressions into upper-face overlays & mouths")
     p.add_argument("--char", required=True)

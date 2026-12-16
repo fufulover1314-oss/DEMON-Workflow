@@ -21,10 +21,10 @@
 假设用户提供了立绘 `<src_image>`，规划英文 ID `<char_id>`（小写字母/数字/下划线，如 `heroine_a`）：
 
 ### Stage 0：全网角色情报与 10–16 套标志性表情挖掘（强制前置）
-1. 联网搜索目标角色的官方设定、原作动画/游戏原画帧与高人气二创表情包（详见 `docs/stage0-character-research-and-expressions.md`）。
+1. **动漫角色**：联网搜索目标角色的官方设定、原作动画原画帧与高人气二创表情包（详见 `docs/stage0-character-research-and-expressions.md`）；**Galgame 角色**：优先直接解析游戏剧本与代表性人物台词深剖性格，并用游戏原画差分立绘直接提供表情参考。
 2. 总结该角色的**原作视觉语法**（例如：是否禁用卡通汗滴、惯用斜线红晕还是柔粉渐变、额头压迫阴影风格、招牌嘴型）。
 3. 精选 **10–16 套最贴合该角色灵魂的互动表情**（日常淡然、招牌得意、委屈泪目、大哭/惊恐、呆滞、惊讶、兴奋星星眼、开心大笑、死鱼眼、鼓腮、眨眼彩蛋、犯困、闭眼享受、温柔笑、冷酷认真等）。
-4. 编写深度角色档案 `./work/<char_id>/character_profile.json`（参考 `templates/character_profile.template.json`，包含原作出处、重要羁绊/伙伴、经典名场面梗、口癖与性格禁忌；私有版权角色务必保持 `"redistributable": false`）。
+4. 编写深度角色档案 `./work/<char_id>/character_profile.json`（参考 `templates/character_profile.template.json`，包含原作出处、世界观、重要羁绊/伙伴、经典名场面梗、喜好/厌恶、不可 OOC 底线、口癖与摸头/戳一戳示例台词；私有版权角色务必保持 `"redistributable": false`）。若使用 `gen-stage0-kit --auto-deepseek`，程序会自动将其绑定到 `runtime/characters/<char_id>/character_profile.json`；也可随时执行 `python tools/demon_workflow.py install-profile --char "<char_id>"` 一键绑定。
 
 ### Step 1：立绘体检与纯白底归正
 ```bash
@@ -97,5 +97,5 @@ python tools/demon_workflow.py serve --port 8766 --char "<char_id>" --open-brows
 2. 改动仓库代码或准备公开推送前，必须全部通过：
 ```bash
 python -B -m unittest discover -s tests -v
-python -B tools/audit_public_repo.py . --verify-provenance
+python -B tools/audit_public_repo.py . --verify-provenance --check-lf
 ```

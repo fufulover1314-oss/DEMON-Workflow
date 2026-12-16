@@ -6,7 +6,7 @@
 
 ## 核心特性（严格遵守 7 条防降级架构铁律）
 
-1. **Stage 0 角色全网情报与 10–16 套标志性表情挖掘**：禁止千人一面的通用模板与 Windows Emoji 矢量贴片！先梳理角色原画/表情包/人物关系，再按角色灵魂定制专属 `expressions_rig.json` 与深度 `character_profile.json`（详见 [Stage 0 指南](docs/stage0-character-research-and-expressions.md)）。
+1. **Stage 0 角色全网情报与 10–16 套标志性表情挖掘**：禁止千人一面的通用模板与 Windows Emoji 矢量贴片！动漫角色先全网梳理原画/表情包/人物关系，Galgame 角色由 AI 直接解析剧本台词并用官方差分立绘作参考，生成深度 `character_profile.json` 与专属 `expressions_rig.json`（`gen-stage0-kit --auto-deepseek` 会**自动绑定**到 `runtime/characters/<char>/`，详见 [Stage 0 指南](docs/stage0-character-research-and-expressions.md)）。
 2. **自动拆层与确定性 PSD 修复器（`seethrough_psd_repair.py`）**：对接 [See-through](https://github.com/shitagaki-lab/see-through)，2 秒自动清理浮空噪点、修正面部 Z 序、保留服饰深度序、强制写入 4 通道 RGBA `TRANSPARENCY_MASK (-1)`（适配 [Anime2.5DRig](https://852wa.github.io/Anime2.5DRig/)），并支持对比原图找回漏拆的皇冠/头饰。
 3. **V2.5 2K WebGL2 ArtMesh 零脱模编译器（`v2_pack_compiler.py`）**：自动半身取景（脸高 ≥ 300px）+ 本地 Vulkan `realesrgan-x4plus-anime` 4x 去白边超分 + 面部分层拆分 + 自动导出 `512×512` 纯白底 Stage 0 正脸锚点。
 4. **全平台 AI 零门槛适配（国内 DeepSeek + 豆包/即梦 & 海外 Gemini 网页版 / GPT 全打通）**：
@@ -14,7 +14,8 @@
    - `v2_expression_patcher.py` 原生兼容 **2×2 四宫格** 与 **单张高稳模式（`c02.jpg`..`c13.webp` / 单格覆盖）**，支持 `.png/.jpg/.webp`、自动抗角落水印与中心分割线、亚像素对齐（误差 `< 0.3px`）与锁文件 100% 原子回滚。
 5. **开箱即用的独立 WebGL2 + AI 陪伴运行时（`runtime/`）**：
    - 纯 WebGL2 ArtMesh 统一运动学层级（发根/耳垂焊死 + 3 级级联弹簧物理 + Sobel 轮廓光 + GPU 粒子）；
-   - 独立 Python 服务端 `runtime/server.py`（零私人仓库依赖），支持任何 OpenAI 兼容接口（DeepSeek / OpenAI / Ollama）、零密钥 `--mock` 离线演示、可选 Edge-TTS / 本地 VOICEVOX、麦克风防回声打断与角色独立跨天记忆；
+   - 独立 Python 服务端 `runtime/server.py`（零私人仓库依赖），支持任何 OpenAI 兼容接口（DeepSeek / OpenAI / Ollama）、零密钥 `--mock` 离线演示、可选 Edge-TTS / 本地 VOICEVOX、麦克风防回声打断与**结构化跨会话长期记忆库**（自动提取身份/偏好/忌口/约定、混合相关性召回并实时注入大模型 Prompt，支持 `/api/brain/memories` 增删查与 `/api/brain/reload` 人设热重载）；
+   - 全仓通过 `.gitattributes` 统一 `LF` 换行符并配备 Windows + Linux GitHub Actions 自动 CI（`14` 项自动化单元测试 + `--verify-provenance --check-lf` 安全溯源扫描）；
    - 内置 100% 原创 CC0/MIT 示例角色 **艾莉娅（Aria）**（`runtime/characters/aria/` 与 `examples/open_mascot_aria/`）。
 
 ---
@@ -27,11 +28,11 @@
 pip install -r requirements.txt
 ```
 
-### 2. 运行全部 6 项自动化单元测试与安全合规扫描
+### 2. 运行全部 14 项自动化单元测试与安全合规扫描
 
 ```bash
-python -m unittest discover -s tests -v
-python tools/audit_public_repo.py .
+python -B -m unittest discover -s tests -v
+python -B tools/audit_public_repo.py . --verify-provenance --check-lf
 ```
 
 ### 3. 启动独立 V2.5 WebGL2 2.5D 运行时（内置原创示例角色 Aria）
@@ -65,9 +66,12 @@ python tools/demon_workflow.py compile-v2 \
   --id my_char --name-zh "你的角色" --name-en "MyChar" --theme moonlight
 
 # Step 4A. 一键生成 DeepSeek / 豆包(即梦) / Gemini 网页版 / ChatGPT 复制即用 Stage 0 提示词包
-# （若 .env 已配置 DEEPSEEK_API_KEY，追加 --auto-deepseek 可自动定制人设与 12 套角色专属生图词）
+# （若 .env 已配置 DEEPSEEK_API_KEY，追加 --auto-deepseek 可自动定制人设并**直接安装**到 runtime/characters/my_char/；
+#  若使用纯网页版 AI，将得到的 character_profile.json 保存后执行 install-profile 即可一键绑定）
 python tools/demon_workflow.py gen-stage0-kit \
   --char my_char --name-zh "你的角色" --name-en "MyChar" --source-work "作品名"
+# （可选：纯网页版手动保存人设 JSON 后一键绑定到运行时；运行 patch-expressions 时也会自动检测并绑定）
+# python tools/demon_workflow.py install-profile --char my_char --profile ./work/my_char/stage0_kit/character_profile.json
 
 # Step 4B.（核心灵魂）在豆包/即梦/Gemini网页版/GPT 中上传 runtime/characters/my_char/stage0/face_anchor_512.png
 # 生成 1-3 批 2x2 表情表（batch1_raw.png/.jpg/.webp）或单张表情图（c02.jpg..c13.png），然后执行自动对齐编译：
