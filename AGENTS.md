@@ -20,6 +20,13 @@
 
 假设用户提供了立绘 `<src_image>`，规划英文 ID `<char_id>`（小写字母/数字/下划线，如 `heroine_a`）：
 
+### Stage −1：任意插画标准化（若输入非干净正面立绘，优先执行）
+- 当用户提供的是带复杂背景、歪头、侧脸、眨眼/闭眼、举手或道具遮挡的插画时，先运行 `python tools/demon_workflow.py normalize-source --src "<src_image>" --id "<char_id>" --mode auto`（详见 `docs/stage-minus1-illustration-normalization.md`）。
+- 视觉分析与 `identity.json` 必须严格使用**画面左右**（观察者视角），区分画面证据、允许调整项、不可见推断与配件清单；若缺少视觉能力则未知填 `unknown`，严禁编造。
+- 始终以 `refs/01_original.<ext>` 作为 Tier 1 身份真值；返修时禁止只把上一轮生成图作为唯一参考。对白裙/浅发严禁全图按亮度抠白。
+- 若使用会话内图像编辑，导入候选时必须显式标注 `--channel agent_assisted --model-label "<模型>"`；网页接力标注 `--channel web_manual_relay`。
+- 下游 See-through 与 `repair-psd --src` **必须**使用 `standardized/<char_id>_seethrough_ready.png`，严禁回填带场景的 `01_original.*`。合格标准立绘可使用 `--mode keep` 跳过重绘，或直接跳过 Stage −1 进入 Stage 0 + Step 1。
+
 ### Stage 0：全网角色情报与 10–16 套标志性表情挖掘（强制前置）
 1. **动漫角色**：联网搜索目标角色的官方设定、原作动画原画帧与高人气二创表情包（详见 `docs/stage0-character-research-and-expressions.md`）；**Galgame 角色**：优先直接解析游戏剧本与代表性人物台词深剖性格，并用游戏原画差分立绘直接提供表情参考。
 2. 总结该角色的**原作视觉语法**（例如：是否禁用卡通汗滴、惯用斜线红晕还是柔粉渐变、额头压迫阴影风格、招牌嘴型）。

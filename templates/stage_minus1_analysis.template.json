@@ -1,0 +1,23 @@
+{
+  "schema_version": "3.0.0",
+  "source": "agent_vision",
+  "person_count": 1,
+  "head_yaw": "unknown | frontal | slight_turn | side_profile | back_only",
+  "head_tilt": "unknown | upright | slight | strong",
+  "eye_state": "unknown | both_open | winking | both_closed | occluded",
+  "mouth_state": "unknown | closed | slightly_open | wide_open | occluded",
+  "facial_occlusion": "unknown | none | light_hair | hand_or_prop | heavy",
+  "hair_boundary": "unknown | clean | wide_flowing | cropped_top | cropped_side",
+  "hands_and_props": "unknown | clear | near_body | crossing_torso | covering_face",
+  "background_complexity": "unknown | transparent | pure_white | simple | complex_scene",
+  "framing": "unknown | bust_up | waist_up | thigh_up | full_body | tight_crop",
+  "visibility_sufficient": true,
+  "evidence": [
+    "客观列出每一项判断所依据的画面证据"
+  ],
+  "uncertainties": [
+    "无法从单张图确认的细节（例如被遮挡的另一只眼或背面结构）"
+  ],
+  "recommended_route": "pass_through | deterministic_pad | local_inpaint | reference_rebuild | blocked_needs_user",
+  "notes": ""
+}

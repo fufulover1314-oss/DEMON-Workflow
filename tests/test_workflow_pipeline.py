@@ -17,6 +17,9 @@ Covers:
   12. Cross-platform LF line endings (.gitattributes + CI workflow + Aria manifest LF hashes + CRLF pack-input normalization)
   13. Upgraded cross-session Memory Bank (v1 migration, restart recall injected into outbound LLM payload, question guard, CRUD & reset)
   14. Stage-0 profile auto-install, rich personality prompt compilation, pending-profile detection, CLI install-profile & hot reload
+  15. Stage -1 normalization routing (auto/keep/rebuild), EXIF transpose, white-garment border flood-fill, blocked multi-person/back-only
+  16. Stage -1 resume/import, corrupt-file rejection, API missing-key fallback, mocked API adapter, retry budget, anti-drift & lock
+  17. See-through dual entrypoint (`inference/scripts/inference_psd.py` & legacy) with spaces in path + `repair-psd` raw-original guard
 """
 
 from __future__ import annotations
@@ -883,6 +886,248 @@ class TestDemonWorkflowPipeline(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(installed_p.is_file())
+
+    def test_15_stage_minus1_routing_keep_rebuild_and_blocked_inputs(self):
+        import stage_minus1_normalizer as sm1
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            work_root = root / "work"
+
+            # 1. Clean public Aria portrait -> pass_through or deterministic_pad (NEVER triggers redraw!)
+            aria_preview = REPO_ROOT / "examples" / "open_mascot_aria" / "source" / "preview.png"
+            res_aria = sm1.run_normalize_source(char_id="aria_check", src_path=aria_preview, work_root=work_root, mode="auto")
+            self.assertTrue(res_aria["ok"], res_aria)
+            self.assertIn(res_aria["route"], ("pass_through", "deterministic_pad"))
+            self.assertEqual(res_aria["channel"], "deterministic")
+            self.assertFalse(res_aria["redraw_triggered"])
+            self.assertTrue(Path(res_aria["seethrough_ready_png"]).is_file())
+
+            # 2. Clean portrait with tight top/left edges & pure-white interior dress enclosed by dark outline
+            tight_p = root / "tight_white_dress.png"
+            im = Image.new("RGB", (600, 800), (255, 255, 255))
+            d = ImageDraw.Draw(im)
+            # Head touches top edge (y=2), white dress spans x=4..420, y=300..790 with crisp dark contour
+            d.ellipse([220, 2, 380, 170], fill=(255, 232, 222), outline=(90, 75, 95), width=4)
+            d.rectangle([4, 300, 420, 790], fill=(255, 255, 255), outline=(95, 90, 115), width=5)
+            im.save(tight_p)
+
+            res_keep = sm1.run_normalize_source(char_id="keep_tight", src_path=tight_p, work_root=work_root, mode="keep")
+            self.assertTrue(res_keep["ok"])
+            self.assertEqual(res_keep["route"], "deterministic_pad")
+            self.assertFalse(res_keep["redraw_triggered"])
+            self.assertGreater(res_keep["padding_added_px"]["top"], 0)
+            self.assertGreater(res_keep["padding_added_px"]["left"], 0)
+            # Verify white dress bbox was protected (border flood-fill did not eat interior white dress!)
+            bbox = res_keep["qa"]["passed"]
+            self.assertTrue(any("Clean background" in s for s in bbox))
+            ready_m = sm1.compute_deterministic_metrics(Path(res_keep["seethrough_ready_png"]))
+            self.assertGreater(ready_m["subject_bbox_norm"][2] - ready_m["subject_bbox_norm"][0], 0.5)
+
+            # 3. Complex non-white background -> reference_rebuild + dynamic prompts exported (offline, zero network)
+            scene_p = root / "scene.png"
+            sim = Image.new("RGB", (800, 1000), (70, 155, 235))
+            ImageDraw.Draw(sim).ellipse([250, 180, 550, 620], fill=(255, 220, 210))
+            sim.save(scene_p)
+            res_scene = sm1.run_normalize_source(char_id="scene_char", src_path=scene_p, work_root=work_root, mode="auto")
+            self.assertTrue(res_scene["ok"])
+            self.assertEqual(res_scene["route"], "reference_rebuild")
+            self.assertEqual(res_scene["status"], "awaiting_candidate")
+            self.assertEqual(res_scene["channel"], "web_manual_relay")
+            self.assertTrue(Path(res_scene["prompts"]["zh"]).is_file())
+            self.assertTrue(Path(res_scene["prompts"]["en"]).is_file())
+            # Offline assessment must honestly mark pose as 'unknown'
+            ana = json.loads(Path(res_scene["analysis_file"]).read_text(encoding="utf-8"))
+            self.assertEqual(ana["vision_assessment"]["head_yaw"], "unknown")
+            self.assertEqual(ana["vision_assessment"]["eye_state"], "unknown")
+
+            # 4. Multi-person & back_only inputs block cleanly unless --accept-inferred-rebuild
+            multi_ana = root / "multi.json"
+            multi_ana.write_text(json.dumps({"source": "agent_vision", "person_count": 2, "visibility_sufficient": True}), encoding="utf-8", newline="\n")
+            res_blk = sm1.run_normalize_source(char_id="multi_c", src_path=scene_p, work_root=work_root, analysis_json=multi_ana)
+            self.assertFalse(res_blk["ok"])
+            self.assertEqual(res_blk["status"], "blocked_needs_user")
+
+            back_ana = root / "back.json"
+            back_ana.write_text(json.dumps({"source": "agent_vision", "person_count": 1, "head_yaw": "back_only", "visibility_sufficient": False}), encoding="utf-8", newline="\n")
+            res_back_blk = sm1.run_normalize_source(char_id="back_c", src_path=scene_p, work_root=work_root, analysis_json=back_ana)
+            self.assertFalse(res_back_blk["ok"])
+            self.assertEqual(res_back_blk["status"], "blocked_needs_user")
+            res_back_ok = sm1.run_normalize_source(char_id="back_c", src_path=scene_p, work_root=work_root, analysis_json=back_ana, accept_inferred_rebuild=True)
+            self.assertTrue(res_back_ok["ok"])
+            self.assertEqual(res_back_ok["route"], "reference_rebuild")
+
+            # 5. EXIF-rotated JPEG (orientation=6: 90 deg CW needed) is reported upright
+            rot_p = root / "rot.jpg"
+            rim = Image.new("RGB", (800, 600), (255, 255, 255))
+            exif = rim.getexif()
+            exif[274] = 6  # Orientation = Rotate 90 CW
+            rim.save(rot_p, format="JPEG", exif=exif)
+            rm = sm1.compute_deterministic_metrics(rot_p)
+            self.assertEqual(rm["size"], [600, 800])
+            self.assertTrue(rm["exif_rotated"])
+
+    def test_16_stage_minus1_resume_corrupt_reject_retry_budget_lock_and_api_fallback(self):
+        import base64
+        import io
+        import stage_minus1_normalizer as sm1
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            work_root = root / "work"
+            scene_p = root / "scene.png"
+            Image.new("RGB", (768, 960), (80, 140, 220)).save(scene_p)
+
+            # 1. Missing API key on --backend api -> clean failure + relay prompts exported
+            with mock.patch.dict("os.environ", {"IMAGE_EDIT_API_KEY": "", "OPENAI_API_KEY": "", "LLM_API_KEY": ""}):
+                res_nokey = sm1.run_normalize_source(char_id="api_demo", src_path=scene_p, work_root=work_root, backend="api")
+            self.assertFalse(res_nokey["ok"])
+            self.assertEqual(res_nokey["status"], "api_key_missing")
+            self.assertEqual(res_nokey["channel"], "web_manual_relay")
+            self.assertTrue(Path(res_nokey["prompts"]["zh"]).is_file())
+
+            # 2. Importing a corrupt file MUST fail cleanly without mutating state.json!
+            state_p = work_root / "api_demo" / "stage_minus1" / "state.json"
+            before_state = state_p.read_bytes()
+            bad_file = root / "corrupt.png"
+            bad_file.write_bytes(b"not-a-valid-png-image")
+            with self.assertRaises(sm1.NormalizationError):
+                sm1.run_normalize_source(char_id="api_demo", work_root=work_root, resume=True, candidate_path=bad_file)
+            self.assertEqual(state_p.read_bytes(), before_state)
+
+            # 3. Resume with valid round 01 candidate (agent_assisted) -> comparison sheet + ready PNG
+            def make_cand(path: Path, color: tuple[int, int, int]):
+                c = Image.new("RGB", (800, 1000), (255, 255, 255))
+                d = ImageDraw.Draw(c)
+                d.ellipse([260, 120, 540, 420], fill=(255, 232, 220), outline=color, width=5)
+                d.rectangle([240, 420, 560, 960], fill=(240, 240, 248), outline=color, width=5)
+                c.save(path)
+
+            c1 = root / "c1.png"
+            make_cand(c1, (80, 90, 140))
+            r1 = sm1.run_normalize_source(
+                char_id="api_demo", work_root=work_root, resume=True,
+                candidate_path=c1, channel="agent_assisted", model_label="test-agent-img",
+            )
+            self.assertTrue(r1["ok"])
+            self.assertEqual(r1["round_id"], "round_01")
+            self.assertEqual(r1["channel"], "agent_assisted")
+            self.assertTrue(Path(r1["comparison_sheet"]).is_file())
+            self.assertTrue(Path(r1["seethrough_ready_png"]).is_file())
+
+            # 4. Prepare targeted retry prompt -> MUST anchor back to 01_original (anti-drift)
+            retry_res = sm1.run_normalize_source(
+                char_id="api_demo", work_root=work_root, resume=True,
+                retry_reason="left clip drifted", failed_regions=["screen-left hair clip"], max_retries=1,
+            )
+            self.assertTrue(retry_res["ok"])
+            self.assertEqual(retry_res["round"], 2)
+            zh_retry = Path(retry_res["prompts"]["zh"]).read_text(encoding="utf-8")
+            self.assertIn("01_original", zh_retry)
+            self.assertIn("screen-left hair clip", zh_retry)
+
+            # Import round 02 -> max_retries=1 exhausted on next retry request
+            c2 = root / "c2.png"
+            make_cand(c2, (140, 70, 110))
+            r2 = sm1.run_normalize_source(char_id="api_demo", work_root=work_root, resume=True, candidate_path=c2, channel="web_manual_relay")
+            self.assertEqual(r2["round_id"], "round_02")
+            r_exhaust = sm1.run_normalize_source(char_id="api_demo", work_root=work_root, resume=True, retry_reason="another try", max_retries=1)
+            self.assertFalse(r_exhaust["ok"])
+            self.assertEqual(r_exhaust["status"], "retry_budget_exhausted")
+
+            # 5. Lock round_01 restores round_01 as locked active structure_ref
+            locked = sm1.run_normalize_source(char_id="api_demo", work_root=work_root, lock_candidate="round_01")
+            self.assertTrue(locked["ok"])
+            self.assertEqual(locked["locked_round"], "round_01")
+            st = json.loads(state_p.read_text(encoding="utf-8"))
+            self.assertEqual(st["status"], "locked")
+            self.assertEqual(st["downstream_wiring"]["seethrough_input"], st["downstream_wiring"]["repair_psd_src"])
+            self.assertNotEqual(st["downstream_wiring"]["repair_psd_src"], st["references"]["identity_ref"])
+
+            # 6. Mocked --backend api returns b64_json -> recorded as api_adapter
+            buf = io.BytesIO()
+            Image.open(c1).save(buf, format="PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+            class _FakeApiResp:
+                def read(self):
+                    return json.dumps({"data": [{"b64_json": b64}]}).encode("utf-8")
+                def __enter__(self):
+                    return self
+                def __exit__(self, *a):
+                    return False
+
+            with mock.patch.dict("os.environ", {"IMAGE_EDIT_API_KEY": "test_dummy_img_key_123", "IMAGE_EDIT_BASE_URL": "https://example.invalid/v1"}), \
+                 mock.patch.object(sm1.urllib.request, "urlopen", return_value=_FakeApiResp()):
+                res_api = sm1.run_normalize_source(char_id="api_ok", src_path=scene_p, work_root=work_root, backend="api")
+            self.assertTrue(res_api["ok"])
+            self.assertEqual(res_api["channel"], "api_adapter")
+
+    def test_17_seethrough_dual_entrypoint_spaces_in_path_and_repair_raw_src_guard(self):
+        import demon_workflow as dw
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 1. Dual entrypoint resolution + paths containing spaces
+            for label, rel_script in (
+                ("upstream", Path("inference") / "scripts" / "inference_psd.py"),
+                ("legacy", Path("inference_psd.py")),
+            ):
+                st_dir = root / f"see through {label} dir"
+                script = st_dir / rel_script
+                script.parent.mkdir(parents=True, exist_ok=True)
+                script.write_text("# stub\n", encoding="utf-8", newline="\n")
+                self.assertEqual(dw.resolve_seethrough_entrypoint(st_dir), script.resolve())
+
+                src_img = root / "my input folder" / "char portrait.png"
+                src_img.parent.mkdir(parents=True, exist_ok=True)
+                Image.new("RGB", (64, 64), (255, 255, 255)).save(src_img)
+                out_dir = root / "my output folder"
+
+                captured: dict = {}
+
+                def fake_call(cmd, cwd=None):
+                    captured["cmd"] = cmd
+                    captured["cwd"] = cwd
+                    return 0
+
+                with mock.patch.object(dw.subprocess, "call", side_effect=fake_call):
+                    rc = dw.main([
+                        "auto-layer", "--mode", "local",
+                        "--seethrough-dir", str(st_dir),
+                        "--src", str(src_img),
+                        "--out-dir", str(out_dir),
+                        "--resolution", "1024",
+                        "--resolution-depth", "768",
+                        "--group-offload",
+                    ])
+                self.assertEqual(rc, 0)
+                self.assertEqual(captured["cwd"], str(st_dir.resolve()))
+                self.assertEqual(captured["cmd"][1], str(script.resolve()))
+                self.assertEqual(captured["cmd"][captured["cmd"].index("--srcp") + 1], str(src_img.resolve()))
+                self.assertEqual(captured["cmd"][captured["cmd"].index("--save_dir") + 1], str(out_dir.resolve()))
+                self.assertIn("--resolution_depth", captured["cmd"])
+                self.assertIn("--group_offload", captured["cmd"])
+
+            # 2. repair-psd refuses Stage -1 raw refs/01_original.* when standardized/ exists (unless --allow-raw-src)
+            sm1_dir = root / "work" / "hero" / "stage_minus1"
+            (sm1_dir / "refs").mkdir(parents=True)
+            (sm1_dir / "standardized").mkdir(parents=True)
+            raw_orig = sm1_dir / "refs" / "01_original.png"
+            Image.new("RGB", (128, 128), (50, 120, 200)).save(raw_orig)
+            fake_psd = root / "raw.psd"
+            build_open_sample(fake_psd)
+            proc = subprocess.run(
+                [
+                    sys.executable, "-B", str(TOOLS_DIR / "demon_workflow.py"),
+                    "repair-psd", "--psd", str(fake_psd),
+                    "--src", str(raw_orig),
+                    "--out", str(root / "out.psd"),
+                ],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("Refusing to use raw Stage -1 original", proc.stderr)
 
 
 if __name__ == "__main__":

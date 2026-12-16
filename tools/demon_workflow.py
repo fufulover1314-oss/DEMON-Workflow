@@ -2,6 +2,8 @@
 DEMON Workflow · Unified End-to-End 2.5D Character Production CLI & Beginner Wizard
 
 Subcommands:
+  normalize-source Stage -1: analyze arbitrary illustration, extract identity, route (auto/keep/rebuild), resume/lock
+  compare-ref      Build side-by-side comparison sheet between Stage -1 candidate and an optional reference image
   inspect-source   Batch-check portrait resolution, background whiteness, and format
   prep-source      Normalize single image or folder to pure-white RGB PNGs for See-through
   auto-layer       Invoke local NVIDIA See-through inference OR print guided online Space instructions
@@ -59,20 +61,93 @@ def cmd_prep_source(args: argparse.Namespace) -> int:
     return 0 if res["count"] > 0 and res["ok_count"] == res["count"] else 1
 
 
+def resolve_seethrough_entrypoint(seethrough_dir: Path) -> Path | None:
+    """Resolve upstream `inference/scripts/inference_psd.py` or legacy root `inference_psd.py`."""
+    for rel in (Path("inference") / "scripts" / "inference_psd.py", Path("inference_psd.py")):
+        cand = (seethrough_dir / rel).resolve()
+        if cand.is_file():
+            return cand
+    return None
+
+
+def cmd_normalize_source(args: argparse.Namespace) -> int:
+    from stage_minus1_normalizer import main as sm1_main
+
+    argv = ["--id", args.id, "--mode", args.mode, "--backend", args.backend, "--channel", args.channel, "--max-retries", str(args.max_retries), "--max-side", str(args.max_side)]
+    if args.src:
+        argv.extend(["--src", str(args.src)])
+    if args.work_root:
+        argv.extend(["--work-root", str(args.work_root)])
+    if args.analysis_json:
+        argv.extend(["--analysis-json", str(args.analysis_json)])
+    if args.identity_json:
+        argv.extend(["--identity-json", str(args.identity_json)])
+    if args.resume:
+        argv.append("--resume")
+    if args.candidate:
+        argv.extend(["--candidate", str(args.candidate)])
+    if args.model_label:
+        argv.extend(["--model-label", args.model_label])
+    if args.cost_label:
+        argv.extend(["--cost-label", args.cost_label])
+    if args.retry_reason:
+        argv.extend(["--retry-reason", args.retry_reason])
+    if args.failed_regions:
+        argv.extend(["--failed-regions", args.failed_regions])
+    if args.lock_candidate:
+        argv.extend(["--lock-candidate", args.lock_candidate])
+    if args.accept_inferred_rebuild:
+        argv.append("--accept-inferred-rebuild")
+    return sm1_main(argv)
+
+
+def cmd_compare_ref(args: argparse.Namespace) -> int:
+    from stage_minus1_normalizer import build_comparison_sheet, compute_deterministic_metrics
+
+    work_root = Path(args.work_root) if args.work_root else (TOOLS_DIR.parent / "work")
+    sm1_dir = work_root / args.id.strip().lower() / "stage_minus1"
+    state_p = sm1_dir / "state.json"
+    if not state_p.is_file():
+        print(json.dumps({"ok": False, "error": f"Stage -1 state not found: {state_p}"}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    state = json.loads(state_p.read_text(encoding="utf-8"))
+    orig_p = Path(state["references"]["identity_ref"])
+    cand_p = Path(args.candidate) if args.candidate else Path(state["references"].get("structure_ref_ready") or "")
+    ref_p = Path(args.ref)
+    if not cand_p.is_file() or not ref_p.is_file():
+        print(json.dumps({"ok": False, "error": f"Missing candidate ({cand_p}) or ref ({ref_p})"}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    out_p = Path(args.out) if args.out else (sm1_dir / "qa" / "compare_with_reference.png")
+    c_metrics = compute_deterministic_metrics(cand_p)
+    build_comparison_sheet(
+        [
+            ("01 ORIGINAL", orig_p),
+            ("INDEPENDENT CANDIDATE", cand_p),
+            ("REFERENCE (REVIEW ONLY)", ref_p),
+        ],
+        out_p,
+        face_crop_path=cand_p,
+        face_bbox_norm=c_metrics.get("subject_bbox_norm"),
+        footer_lines=[f"id={args.id} | Post-generation review comparison only (reference was NOT used as generation input)"],
+    )
+    print(json.dumps({"ok": True, "comparison_sheet": str(out_p)}, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_auto_layer(args: argparse.Namespace) -> int:
-    src = Path(args.src)
-    out_dir = Path(args.out_dir)
+    src = Path(args.src).resolve()
+    out_dir = Path(args.out_dir).resolve()
     if not src.exists():
         print(f"[ERROR] Source path does not exist: {src}", file=sys.stderr)
         return 1
 
     if args.mode == "local":
-        st_dir = Path(args.seethrough_dir) if args.seethrough_dir else None
-        script = (st_dir / "inference_psd.py") if st_dir else None
-        if not script or not script.is_file():
+        st_dir = Path(args.seethrough_dir).resolve() if args.seethrough_dir else None
+        script = resolve_seethrough_entrypoint(st_dir) if st_dir else None
+        if not script or not st_dir:
             print(
                 "[ERROR] --mode local requires --seethrough-dir pointing to a cloned shitagaki-lab/see-through repo "
-                "with CUDA-enabled PyTorch and downloaded LayerDiff3D/Marigold weights.",
+                "(containing `inference/scripts/inference_psd.py` or legacy `inference_psd.py`) with CUDA-enabled PyTorch.",
                 file=sys.stderr,
             )
             return 2
@@ -86,7 +161,11 @@ def cmd_auto_layer(args: argparse.Namespace) -> int:
             "--save_to_psd",
             "--tblr_split",
         ]
-        print("[INFO] Launching local See-through inference:", " ".join(cmd))
+        if getattr(args, "resolution_depth", 0):
+            cmd.extend(["--resolution_depth", str(args.resolution_depth)])
+        if getattr(args, "group_offload", False):
+            cmd.append("--group_offload")
+        print("[INFO] Launching local See-through inference:", subprocess.list2cmdline(cmd) if os.name == "nt" else " ".join(cmd))
         return subprocess.call(cmd, cwd=str(st_dir))
 
     # Guided online mode (honest manual bridge for non-CUDA GPUs such as Intel Arc / CPU-only laptops)
@@ -111,10 +190,22 @@ def cmd_auto_layer(args: argparse.Namespace) -> int:
 
 def cmd_repair_psd(args: argparse.Namespace) -> int:
     try:
+        src_path = Path(args.src).resolve() if args.src else None
+        # Safety guard: prevent accidentally passing a Stage -1 raw original illustration (01_original.*)
+        # as `--src` to repair-psd when a standardized PNG exists (would falsely mark removed scene props as missing!).
+        if src_path and src_path.is_file() and not getattr(args, "allow_raw_src", False):
+            if src_path.stem == "01_original" and src_path.parent.name == "refs":
+                std_dir = src_path.parent.parent / "standardized"
+                if std_dir.is_dir():
+                    raise ValueError(
+                        f"Refusing to use raw Stage -1 original '{src_path}' as `repair-psd --src`. "
+                        f"Pass the SAME standardized PNG under '{std_dir}' that was given to See-through "
+                        "(or pass --allow-raw-src to override explicitly)."
+                    )
         res = repair_seethrough_psd(
             Path(args.psd),
             Path(args.out),
-            src_image=Path(args.src) if args.src else None,
+            src_image=src_path,
             merge_lr_for_anime25d=not args.no_merge_lr,
             recover_headwear=args.recover_headwear,
             diag_dir=Path(args.diag_dir) if args.diag_dir else None,
@@ -388,11 +479,24 @@ def cmd_wizard(_args: argparse.Namespace) -> int:
     print("  · 完整端到端：预处理 → PSD 修复 → V2.5 WebGL2 编译 → 原画表情注入 → 本地预览\n")
 
     print("请选择当前进度：")
-    print("  [1] 只有一张原始立绘（执行纯白底预处理 + 打印魔搭/HF 拆层指引 + 生成 DeepSeek/豆包/Gemini 提示词包）")
+    print("  [0] 只有一张带背景/歪头/动作的任意插画（Stage -1 立绘标准化：分析、提取身份、生成标准正面立绘提示词或导入候选）")
+    print("  [1] 只有一张标准纯白/透明底立绘（跳过 Stage -1，直接纯白底预处理 + 拆层指引 + 生成 Stage 0 提示词包）")
     print("  [2] 已拿到 See-through 导出的 .psd（一键修复 + 编译 V2.5 WebGL2 骨架 + 生成 Stage 0 锚点与提示词包）")
     print("  [3] 已用豆包/即梦/Gemini/GPT 生成表情图（自动对齐编译并写入 expressions_rig.json）")
     print("  [4] 直接启动本地 V2.5 WebGL2 运行时预览角色")
-    mode = input("请输入选项 (1/2/3/4): ").strip()
+    mode = input("请输入选项 (0/1/2/3/4): ").strip()
+
+    if mode == "0":
+        src = input("请输入任意插画路径: ").strip().strip('"')
+        cid = input("请输入英文角色 ID（小写字母/数字/下划线，如 my_char）: ").strip()
+        nmode = input("处理模式 [auto=自动判断 / keep=保留原立绘不重画 / rebuild=强制重建]（默认 auto）: ").strip() or "auto"
+        return cmd_normalize_source(argparse.Namespace(
+            id=cid, src=src, work_root="", mode=nmode, backend="auto",
+            analysis_json="", identity_json="", resume=False, candidate="",
+            channel="web_manual_relay", model_label="", cost_label="unknown",
+            retry_reason="", failed_regions="", max_retries=2, lock_candidate="",
+            accept_inferred_rebuild=False, max_side=1600,
+        ))
 
     if mode == "1":
         src = input("请输入原始立绘图片路径: ").strip().strip('"')
@@ -456,6 +560,35 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="demon_workflow", description="DEMON 2.5D Open Character Production Workflow CLI")
     sub = ap.add_subparsers(dest="command", required=True)
 
+    p = sub.add_parser("normalize-source", help="Stage -1: analyze arbitrary illustration, route (auto/keep/rebuild), export prompts or resume with candidate")
+    p.add_argument("--id", required=True, help="Character ID")
+    p.add_argument("--src", default="", help="Input illustration path")
+    p.add_argument("--work-root", default="", help="Override work root directory (default: ./work)")
+    p.add_argument("--mode", choices=["auto", "keep", "rebuild"], default="auto")
+    p.add_argument("--backend", choices=["auto", "relay", "api"], default="auto")
+    p.add_argument("--analysis-json", default="")
+    p.add_argument("--identity-json", default="")
+    p.add_argument("--resume", action="store_true")
+    p.add_argument("--candidate", default="")
+    p.add_argument("--channel", choices=["deterministic", "api_adapter", "agent_assisted", "web_manual_relay"], default="web_manual_relay")
+    p.add_argument("--model-label", default="")
+    p.add_argument("--cost-label", default="unknown")
+    p.add_argument("--retry-reason", default="")
+    p.add_argument("--failed-regions", default="")
+    p.add_argument("--max-retries", type=int, default=2)
+    p.add_argument("--lock-candidate", default="")
+    p.add_argument("--accept-inferred-rebuild", action="store_true")
+    p.add_argument("--max-side", type=int, default=1600)
+    p.set_defaults(func=cmd_normalize_source)
+
+    p = sub.add_parser("compare-ref", help="Build side-by-side comparison sheet against a post-generation reference portrait")
+    p.add_argument("--id", required=True)
+    p.add_argument("--ref", required=True)
+    p.add_argument("--candidate", default="")
+    p.add_argument("--work-root", default="")
+    p.add_argument("--out", default="")
+    p.set_defaults(func=cmd_compare_ref)
+
     p = sub.add_parser("inspect-source", help="Inspect single portrait or directory before auto-layering")
     p.add_argument("input", help="Image file or directory")
     p.set_defaults(func=cmd_inspect_source)
@@ -472,6 +605,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", choices=["online-guide", "local"], default="online-guide")
     p.add_argument("--seethrough-dir", default="", help="Path to local cloned shitagaki-lab/see-through repo (--mode local)")
     p.add_argument("--resolution", type=int, default=1280)
+    p.add_argument("--resolution-depth", type=int, default=0, help="Optional --resolution_depth for See-through (e.g. 768 on 12GB VRAM)")
+    p.add_argument("--group-offload", action="store_true", help="Pass --group_offload to See-through on lower-VRAM GPUs")
     p.set_defaults(func=cmd_auto_layer)
 
     p = sub.add_parser("repair-psd", help="Clean noise, fix facial Z-order, normalize L/R layers & recover headwear")
@@ -482,6 +617,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--recover-headwear", action="store_true")
     p.add_argument("--diag-dir", default="")
     p.add_argument("--export-layers-dir", default="")
+    p.add_argument("--allow-raw-src", action="store_true", help="Override guard blocking Stage -1 raw 01_original.* as --src")
     p.set_defaults(func=cmd_repair_psd)
 
     p = sub.add_parser("build-pack", help="Build Unified Character Pack v1 from a repaired RGBA PSD")

@@ -1,0 +1,43 @@
+{
+  "schema_version": "3.0.0",
+  "character_id": "my_character_id",
+  "redistributable": false,
+  "orientation_convention": "screen_left_right",
+  "visual_evidence": [
+    "直接从原始插画中可明确观察到的视觉事实（不包含推测）"
+  ],
+  "core_identity": {
+    "hair": "发色、发长、发型轮廓、刘海分束与标志性发丝（如呆毛/双马尾/编发）",
+    "eyes": "眼型、瞳色渐变、高光形态与睫毛风格",
+    "face_and_expression_vibe": "脸型、年龄感、原本神态气质（如元气/冷静/俏皮/温柔）",
+    "outfit": "可见服装结构、颜色、层次、领口与肩带细节",
+    "body_and_age_impression": "体型比例、肤色与整体年龄印象（禁止篡改为通用网红脸）",
+    "art_style_and_palette": "原画线稿粗细、笔触质感、上色与光影语言、主色调",
+    "non_human_features": ""
+  },
+  "screen_left_right_asymmetry": [
+    "画面左侧：...",
+    "画面右侧：..."
+  ],
+  "allowed_adjustments": [
+    "将头部归正为平视直立正面",
+    "双肩自然平齐、双臂自然下垂不遮挡躯干",
+    "双眼正常睁开视线向前，嘴巴自然轻闭（保留原本气质）"
+  ],
+  "invisible_or_inferred": [
+    "被遮挡或画面外区域的最小合理补全说明（明确标注为推断）"
+  ],
+  "accessories": [
+    {
+      "name": "示例配件名",
+      "location_screen": "screen_top | screen_left | screen_right | screen_center | screen_bottom",
+      "action": "keep_on_body | detach_temporarily | remove_scene_prop",
+      "status": "recorded",
+      "restore_note": "如需在拆层后独立恢复，说明挂点与层次"
+    }
+  ],
+  "do_not_change": [
+    "禁止改变年龄感、体型、原画笔触与色彩语言",
+    "禁止镜像翻转画面左右非对称发饰与服装细节"
+  ]
+}

@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 SUPPORTED_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -29,7 +29,8 @@ def sha256_file(path: Path) -> str:
 
 def inspect_image(path: Path) -> dict:
     try:
-        with Image.open(path) as im:
+        with Image.open(path) as raw_im:
+            im = ImageOps.exif_transpose(raw_im)
             w, h = im.size
             mode = im.mode
             has_alpha = "A" in im.getbands()
@@ -79,7 +80,8 @@ def prepare_source_image(src_path: Path, out_path: Path, max_side: int = 1600) -
     if not info.get("ok"):
         return info
 
-    with Image.open(src_path) as im:
+    with Image.open(src_path) as raw_im:
+        im = ImageOps.exif_transpose(raw_im)
         if "A" in im.getbands():
             rgba = im.convert("RGBA")
             white = Image.new("RGB", rgba.size, (255, 255, 255))
