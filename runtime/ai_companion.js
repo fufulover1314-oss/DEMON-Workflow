@@ -66,6 +66,7 @@ export class CompanionAIClient {
         voicevoxOnline: Boolean(data.voicevox_online),
         creationMode: data.creation_mode || "legacy",
         idleConfig: data.idle_config || null,
+        reactionSpeed: data.reaction_speed || null,
       });
       if (data.memory) this.cb.onMemory?.(data.memory);
       return data;

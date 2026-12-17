@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,8 +40,9 @@ V2_COMPANION = LAB_ROOT / "runtime"
 
 DEFAULT_ANCHOR_X0, DEFAULT_ANCHOR_Y0, ANCHOR_SIZE = 380, 56, 512
 
-# Expression metadata blueprint for up to 3 batches (12 AI tiles + optional 2 studio composites + neutral + gentle smile)
-EXPRESSION_META = {
+# Legacy V2.5 expression metadata blueprint (kept strictly for backward compatibility when no V3 plan
+# and no freeform semantic-ID portraits are provided; V3 characters should define their own expressions).
+LEGACY_V25_EXPRESSION_META = {
     "c01": {"code": "C01", "label": "淡然本色", "desc": "默认平静神态（实时分眼视线追踪与自然眨眼）", "speechTone": "neutral", "mouth": "mouth_closed", "blinkable": True, "shiver": 0.0, "headTilt": 0.0, "headPitch": 0.0},
     "c02": {"code": "C02", "label": "得意微笑", "desc": "招牌得意/猫嘴表情", "speechTone": "happy", "mouth": "mouth_cat", "blinkable": True, "shiver": 0.0, "headTilt": 0.042, "headPitch": -0.08},
     "c03": {"code": "C03", "label": "委屈泪目", "desc": "泪眼汪汪委屈撇嘴", "speechTone": "soft", "mouth": "mouth_pout", "blinkable": True, "shiver": 0.18, "headTilt": -0.038, "headPitch": 0.14},
@@ -58,6 +60,13 @@ EXPRESSION_META = {
     "c15": {"code": "C15", "label": "温柔微笑", "desc": "克制真挚的温柔浅笑", "speechTone": "soft", "mouth": "mouth_smile", "blinkable": True, "shiver": 0.0, "headTilt": 0.036, "headPitch": -0.04},
     "c16": {"code": "C16", "label": "冷酷认真", "desc": "额顶暗影冷冽认真模式", "speechTone": "neutral", "mouth": "mouth_closed", "blinkable": True, "shiver": 0.0, "headTilt": -0.015, "headPitch": -0.14},
 }
+# Deprecated alias kept for V2.5 callers/tests
+EXPRESSION_META = LEGACY_V25_EXPRESSION_META
+LEGACY_C_IDS = frozenset(LEGACY_V25_EXPRESSION_META.keys()) | {f"f{i:02d}" for i in range(1, 17)}
+RESERVED_STAGE0_STEM_RE = re.compile(
+    r"^(face_anchor_512.*|batch\d+(_raw)?|qa_.*|preview.*|compare.*|orig.*|ref.*|sheet_.*|contact_.*)$",
+    re.IGNORECASE,
+)
 
 
 class PatchValidationError(RuntimeError):
@@ -367,7 +376,7 @@ def extract_transparent_mouth_from_tile(
 
 SUPPORTED_IMG_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
-SLOT_SPECS = {
+LEGACY_V25_SLOT_SPECS = {
     "c02": ("mouth_cat", {"wide_cry": False}),
     "c03": ("mouth_pout", {"wide_cry": False}),
     "c04": ("mouth_open_cry", {"wide_cry": True, "mouth_rx": 58.0, "mouth_ry": 44.0}),
@@ -381,6 +390,8 @@ SLOT_SPECS = {
     "c12": ("mouth_smile", {"wide_cry": False}),
     "c13": ("mouth_parted", {"wide_cry": False}),
 }
+# Deprecated alias kept for V2.5 callers/tests
+SLOT_SPECS = LEGACY_V25_SLOT_SPECS
 
 
 def find_image_by_stems(folder: Path, stems: tuple[str, ...]) -> Path | None:
@@ -392,25 +403,162 @@ def find_image_by_stems(folder: Path, stems: tuple[str, ...]) -> Path | None:
     return None
 
 
+def split_grid(img_rgb: np.ndarray, cols: int = 2, rows: int = 2) -> list[np.ndarray]:
+    """Split an arbitrary `cols x rows` contact sheet in row-major order, trimming thin interior divider seams."""
+    c_n = max(1, int(cols))
+    r_n = max(1, int(rows))
+    h, w = img_rgb.shape[:2]
+    if c_n == 1 and r_n == 1:
+        return [img_rgb]
+    y_edges = [int(round(r * h / r_n)) for r in range(r_n + 1)]
+    x_edges = [int(round(c * w / c_n)) for c in range(c_n + 1)]
+    cell_h = h / r_n
+    cell_w = w / c_n
+
+    # Detect thin uniform horizontal/vertical divider seams at each interior split line
+    y_pad = [0] * (r_n + 1)
+    for r in range(1, r_n):
+        ym = y_edges[r]
+        band = img_rgb[max(0, ym - 4) : min(h, ym + 4), :, :].astype(np.float32)
+        if band.size > 0 and float(band.std()) < 18.0:
+            y_pad[r] = max(2, int(round(cell_h * 0.016)))
+
+    x_pad = [0] * (c_n + 1)
+    for c in range(1, c_n):
+        xm = x_edges[c]
+        band = img_rgb[:, max(0, xm - 4) : min(w, xm + 4), :].astype(np.float32)
+        if band.size > 0 and float(band.std()) < 18.0:
+            x_pad[c] = max(2, int(round(cell_w * 0.016)))
+
+    tiles: list[np.ndarray] = []
+    for r in range(r_n):
+        y0 = y_edges[r] + y_pad[r]
+        y1 = max(y0 + 1, y_edges[r + 1] - y_pad[r + 1])
+        for c in range(c_n):
+            x0 = x_edges[c] + x_pad[c]
+            x1 = max(x0 + 1, x_edges[c + 1] - x_pad[c + 1])
+            tiles.append(img_rgb[y0:y1, x0:x1])
+    return tiles
+
+
 def split_2x2(img_rgb: np.ndarray) -> list[np.ndarray]:
     """Split a 2x2 grid into [TL, TR, BL, BR] and strip thin interior divider seams if present."""
-    h, w = img_rgb.shape[:2]
-    mh, mw = h // 2, w // 2
-    # Detect thin vertical/horizontal divider line right at center seam (common in Doubao/GPT/Gemini grids)
-    pad_y = 0
-    pad_x = 0
-    center_h_band = img_rgb[max(0, mh - 4) : min(h, mh + 4), :, :].astype(np.float32)
-    center_v_band = img_rgb[:, max(0, mw - 4) : min(w, mw + 4), :].astype(np.float32)
-    if center_h_band.size > 0 and float(center_h_band.std()) < 18.0:
-        pad_y = max(2, int(round(h * 0.008)))
-    if center_v_band.size > 0 and float(center_v_band.std()) < 18.0:
-        pad_x = max(2, int(round(w * 0.008)))
-    return [
-        img_rgb[0 : mh - pad_y, 0 : mw - pad_x],
-        img_rgb[0 : mh - pad_y, mw + pad_x : w],
-        img_rgb[mh + pad_y : h, 0 : mw - pad_x],
-        img_rgb[mh + pad_y : h, mw + pad_x : w],
-    ]
+    return split_grid(img_rgb, 2, 2)
+
+
+def _slugify_freeform_stem(stem: str) -> str:
+    s = stem.strip().lower()
+    if s.endswith("_raw") and len(s) > 4:
+        s = s[:-4]
+    s = re.sub(r"[^a-z0-9]+", "_", s).strip("_")
+    if not s:
+        return ""
+    if s[0].isdigit():
+        s = "expr_" + s
+    return s[:48]
+
+
+def _parse_grid_pair(raw: object, default: tuple[int, int] = (2, 2)) -> tuple[int, int]:
+    if isinstance(raw, (list, tuple)) and len(raw) == 2:
+        try:
+            c, r = int(raw[0]), int(raw[1])
+            if 1 <= c <= 6 and 1 <= r <= 6:
+                return (c, r)
+        except (TypeError, ValueError):
+            pass
+    if isinstance(raw, str):
+        s = raw.strip().lower().replace("×", "x")
+        if s in ("single", "none", "1"):
+            return (1, 1)
+        m = re.fullmatch(r"(\d+)\s*x\s*(\d+)", s)
+        if m:
+            c, r = int(m.group(1)), int(m.group(2))
+            if 1 <= c <= 6 and 1 <= r <= 6:
+                return (c, r)
+    return default
+
+
+def build_freeform_expressions_rig_json(
+    char_id: str,
+    manifest: dict,
+    compiled_overlays: dict[str, str],
+    available_mouths: set[str],
+    auto_mouths: dict[str, str],
+) -> dict:
+    """Build schema v3 `expressions_rig.json` directly from arbitrary-named single PNG portraits (no plan needed)."""
+    disp_zh = manifest.get("display_name", {}).get("zh", char_id)
+
+    def _base_rig_fields() -> dict:
+        return {
+            "browLY": 0, "browRY": 0, "browLRot": 0, "browRRot": 0,
+            "browLCurve": 0, "browRCurve": 0, "eyeSquint": 0, "happyEye": 0,
+            "closedHappy": 0, "closedCalm": 0, "irisScale": 1.0, "eyeSparkle": 0.15,
+            "blush": 0, "blushLines": 0, "tears": 0, "sweat": 0,
+            "gazeAvertX": 0, "gazeAvertY": 0, "headTilt": 0.0, "headPitch": 0.0,
+        }
+
+    presets: dict[str, dict] = {
+        "default_neutral": {
+            "code": "B01",
+            "label": "默认常态",
+            "category": "base",
+            "desc": "默认平静神态（实时分眼视线追踪与自然眨眼）",
+            "semantic_tags": ["neutral", "daily"],
+            "speechTone": "neutral",
+            "mouth": "mouth_closed" if "mouth_closed" in available_mouths else next(iter(sorted(available_mouths)), "mouth_closed"),
+            "overlay": None,
+            "render_mode": "base_live",
+            "blinkable": True,
+            "shiver": 0.0,
+            **_base_rig_fields(),
+        }
+    }
+    for idx, (ekey, rel) in enumerate(sorted(compiled_overlays.items()), start=1):
+        m_id = auto_mouths.get(ekey) or "mouth_closed"
+        if m_id not in available_mouths:
+            m_id = "mouth_closed"
+        label = ekey.replace("_", " ").strip().title()[:12] or ekey
+        low = ekey.lower()
+        tone = "neutral"
+        if any(k in low for k in ("cry", "sob", "tear")):
+            tone = "cry"
+        elif any(k in low for k in ("happy", "smile", "grin", "laugh", "joy", "warm")):
+            tone = "happy"
+        elif any(k in low for k in ("angry", "mad", "annoy", "pout", "sulk", "glare", "cold")):
+            tone = "angry"
+        elif any(k in low for k in ("shy", "soft", "sad", "sleep", "tired", "bliss", "cozy", "gentle")):
+            tone = "soft"
+        blinkable = not any(k in low for k in ("closed", "wink", "laugh", "cry", "sleep", "bliss", "cozy"))
+        presets[ekey] = {
+            "code": f"X{idx:02d}",
+            "label": label,
+            "category": "custom",
+            "desc": f"自由命名原画表情：{ekey}",
+            "semantic_tags": [t for t in low.split("_") if t],
+            "speechTone": tone,
+            "mouth": m_id,
+            "overlay": rel,
+            "render_mode": "overlay",
+            "blinkable": blinkable,
+            "shiver": 0.0,
+            **{**_base_rig_fields(), "eyeSparkle": 0.0},
+        }
+
+    headrub_key = next((k for k in presets if k != "default_neutral" and any(w in k for w in ("headrub", "cozy", "bliss", "closed", "warm", "gentle", "smile"))), "default_neutral")
+    poke_key = next((k for k in presets if k != "default_neutral" and any(w in k for w in ("poke", "pout", "annoy", "angry", "cold", "stare", "glare", "surprise"))), "default_neutral")
+    mouth_ui = [{"id": mid, "label": mid.replace("mouth_", "")} for mid in sorted(available_mouths)]
+
+    return {
+        "schema_version": 3,
+        "character_id": char_id,
+        "asset_mode": "freeform_overlays",
+        "default_preset": "default_neutral",
+        "headrub_preset": headrub_key,
+        "poke_preset": poke_key,
+        "ui_title": f"{len(presets)} 套「{disp_zh}」自由命名原画表情",
+        "mouth_ui": mouth_ui,
+        "presets": presets,
+    }
 
 
 def build_expressions_rig_json(char_id: str, manifest: dict, compiled_overlays: dict[str, str], available_mouths: set[str]) -> dict:
@@ -545,8 +693,9 @@ def _load_expression_plan(plan_path: Path | None, stage0_dir: Path, char_id: str
     return obj, p
 
 
-def _slot_specs_from_plan(plan: dict) -> tuple[dict[str, tuple[str | None, dict]], list[tuple[tuple[str, ...], list[str]]]]:
-    """Build dynamic slot extraction specs and 2x2 batch definitions from a V3 `expression_plan.json`."""
+def _slot_specs_from_plan(plan: dict) -> tuple[dict[str, tuple[str | None, dict]], list[tuple[tuple[str, ...], list[str], tuple[int, int]]]]:
+    """Build dynamic slot extraction specs and arbitrary-grid batch definitions from a V3 `expression_plan.json`."""
+    default_grid = _parse_grid_pair(plan.get("grid"), (2, 2))
     slot_specs: dict[str, tuple[str | None, dict]] = {}
     overlay_order: list[str] = []
     for it in plan.get("expressions") or []:
@@ -567,21 +716,25 @@ def _slot_specs_from_plan(plan: dict) -> tuple[dict[str, tuple[str | None, dict]
         if it.get("mode", "overlay") == "overlay":
             overlay_order.append(eid)
 
-    batch_defs: list[tuple[tuple[str, ...], list[str]]] = []
-    raw_batches = plan.get("batches") if isinstance(plan.get("batches"), list) else []
+    batch_defs: list[tuple[tuple[str, ...], list[str], tuple[int, int]]] = []
+    has_explicit_batches = isinstance(plan.get("batches"), list)
+    raw_batches = plan.get("batches") if has_explicit_batches else []
     for idx, b in enumerate(raw_batches, start=1):
         if not isinstance(b, dict):
             continue
+        b_grid = _parse_grid_pair(b.get("grid"), default_grid)
+        cap = max(1, b_grid[0] * b_grid[1])
         bname = str(b.get("name") or f"batch{idx}_raw").strip()
         short = bname[:-4] if bname.endswith("_raw") else bname
-        slots = [str(s).strip() for s in (b.get("slots") or []) if str(s).strip() in slot_specs][:4]
+        slots = [str(s).strip() for s in (b.get("slots") or []) if str(s).strip() in slot_specs][:cap]
         if slots:
             stems = (bname, short) if short != bname else (bname,)
-            batch_defs.append((stems, slots))
-    if not batch_defs and overlay_order:
-        for i in range(0, len(overlay_order), 4):
-            idx = i // 4 + 1
-            batch_defs.append(((f"batch{idx}_raw", f"batch{idx}"), overlay_order[i : i + 4]))
+            batch_defs.append((stems, slots, b_grid))
+    per_batch = default_grid[0] * default_grid[1]
+    if not batch_defs and overlay_order and per_batch > 1 and not (has_explicit_batches and default_grid == (1, 1)):
+        for i in range(0, len(overlay_order), per_batch):
+            idx = i // per_batch + 1
+            batch_defs.append(((f"batch{idx}_raw", f"batch{idx}"), overlay_order[i : i + per_batch], default_grid))
     return slot_specs, batch_defs
 
 
@@ -669,21 +822,22 @@ def patch_character_expressions(
     head_alpha = head_face[:, :, 3]
 
     plan, resolved_plan_path = _load_expression_plan(plan_path, stage0_dir, char_id)
+    freeform_mode = False
     if plan is not None:
         slot_specs, batch_defs = _slot_specs_from_plan(plan)
     else:
-        slot_specs = SLOT_SPECS
+        slot_specs = dict(LEGACY_V25_SLOT_SPECS)
         batch_defs = [
-            (("batch1_raw", "batch1"), ["c02", "c03", "c04", "c05"]),
-            (("batch2_raw", "batch2"), ["c06", "c07", "c08", "c09"]),
-            (("batch3_raw", "batch3"), ["c10", "c11", "c12", "c13"]),
+            (("batch1_raw", "batch1"), ["c02", "c03", "c04", "c05"], (2, 2)),
+            (("batch2_raw", "batch2"), ["c06", "c07", "c08", "c09"], (2, 2)),
+            (("batch3_raw", "batch3"), ["c10", "c11", "c12", "c13"], (2, 2)),
         ]
 
-    found_batches = []
-    for stems, keys in batch_defs:
+    found_batches: list[tuple[str, list[str], Path, tuple[int, int]]] = []
+    for stems, keys, b_grid in batch_defs:
         p = find_image_by_stems(stage0_dir, stems)
         if p is not None:
-            found_batches.append((p.name, keys, p))
+            found_batches.append((p.name, keys, p, b_grid))
 
     # Discover individual single-expression files (`<expr_id>.png/.jpg/.webp` or `<expr_id>_raw.*`;
     # in legacy mode also accepts `f02.*` aliases). Works standalone OR as per-slot grid override!
@@ -697,19 +851,36 @@ def patch_character_expressions(
         if p is not None:
             found_singles[ekey] = p
 
+    # When no `expression_plan.json` is provided, also accept arbitrary-named single portraits
+    # (e.g. `polite_cold_smile.png`, `silent_stare.png`) without requiring fixed `c02..c13` slots!
+    if plan is None and stage0_dir.is_dir():
+        for entry in sorted(stage0_dir.iterdir()):
+            if not entry.is_file() or entry.suffix.lower() not in SUPPORTED_IMG_EXTS:
+                continue
+            if RESERVED_STAGE0_STEM_RE.match(entry.stem):
+                continue
+            slug = _slugify_freeform_stem(entry.stem)
+            if not slug or slug in LEGACY_C_IDS or slug == "default_neutral":
+                continue
+            if slug not in found_singles:
+                found_singles[slug] = entry
+                slot_specs[slug] = ("__auto__", {"wide_cry": False, "auto_mouth": True})
+                freeform_mode = True
+
     if not found_batches and not found_singles:
         if plan is not None and include_uncompiled_procedural:
             return compile_plan_procedural(char_id, resolved_plan_path, char_dir=cdir)  # type: ignore[arg-type]
         expected_hint = (
-            "expected 2x2 grids like batch1_raw.* OR individual semantic-ID images from expression_plan.json"
+            "expected grid sheets like batch1_raw.* OR individual semantic-ID images from expression_plan.json"
             if plan is not None
-            else "expected 2x2 grids like batch1_raw.png/.jpg/.webp OR individual portraits c02.png/.jpg/.webp..c13"
+            else "expected grid sheets like batch1_raw.png/.jpg/.webp, arbitrary-named single portraits (e.g. polite_cold_smile.png), or legacy c02..c13"
         )
         raise PatchValidationError(f"No Stage-0 expression images found in {stage0_dir} ({expected_hint}).")
 
     staged_files: dict[str, bytes] = {}
     compiled_overlays: dict[str, str] = {}
     visemes_map = dict(manifest.get("mouth", {}).get("visemes", {}))
+    auto_mouths: dict[str, str] = {}
     report: dict[str, dict] = {}
     cal_faces: dict[str, np.ndarray] = {}
 
@@ -739,7 +910,23 @@ def patch_character_expressions(
         staged_files[rel_up] = png_bytes(upper_rgba)
         compiled_overlays[ekey] = rel_up
 
-        if mname:
+        extracted_mouth: str | None = None
+        if opts.get("auto_mouth"):
+            cand_m = f"mouth_{ekey}"
+            m_rgba = extract_transparent_mouth_from_tile(
+                tile_face_cal,
+                head_face_rgb,
+                manifest,
+                cand_m,
+                wide_cry=False,
+            )
+            if int((m_rgba[:, :, 3] > 20).sum()) >= 12:
+                rel_m = f"assets/layers/{cand_m}.png"
+                staged_files[rel_m] = png_bytes(m_rgba)
+                visemes_map[cand_m] = rel_m
+                auto_mouths[ekey] = cand_m
+                extracted_mouth = cand_m
+        elif mname:
             m_rgba = extract_transparent_mouth_from_tile(
                 tile_face_cal,
                 head_face_rgb,
@@ -751,6 +938,7 @@ def patch_character_expressions(
             rel_m = f"assets/layers/{mname}.png"
             staged_files[rel_m] = m_bytes
             visemes_map[mname] = rel_m
+            extracted_mouth = mname
             if mname == "mouth_open_cry":
                 staged_files["assets/layers/mouth_open_shout.png"] = m_bytes
                 visemes_map["mouth_open_shout"] = "assets/layers/mouth_open_shout.png"
@@ -758,11 +946,11 @@ def patch_character_expressions(
                 staged_files["assets/layers/mouth_grit.png"] = m_bytes
                 visemes_map["mouth_grit"] = "assets/layers/mouth_grit.png"
 
-        report[ekey] = {"source": src_label, "stats": stats, "variation_diff": round(var_score, 2), "mouth": mname}
+        report[ekey] = {"source": src_label, "stats": stats, "variation_diff": round(var_score, 2), "mouth": extracted_mouth}
 
     with tempfile.TemporaryDirectory(prefix="demon_expr_stage_") as work_td:
         work = Path(work_td)
-        for bfile, keys, src in found_batches:
+        for bfile, keys, src, (g_cols, g_rows) in found_batches:
             try:
                 raw_im = Image.open(src).convert("RGB")
             except Exception as e:
@@ -774,7 +962,9 @@ def patch_character_expressions(
                 run_realesrgan_clean(src, clean_p)
                 grid_rgb = np.array(Image.open(clean_p).convert("RGB"))
 
-            tiles = split_2x2(grid_rgb)
+            tiles = split_grid(grid_rgb, g_cols, g_rows)
+            if len(keys) > len(tiles):
+                raise PatchValidationError(f"Sheet '{bfile}' ({g_cols}x{g_rows}) has only {len(tiles)} cells for {len(keys)} planned slots.")
             for idx, ekey in enumerate(keys):
                 validate_raw_tile(tiles[idx], f"{bfile}:{ekey}")
 
@@ -807,10 +997,54 @@ def patch_character_expressions(
                 tile_rgb = np.array(Image.open(clean_p).convert("RGB").resize((1024, 1024), Image.Resampling.LANCZOS))
             process_one_tile(ekey, tile_rgb, src.name)
 
-        # Synthesize legacy C14 (cozy closed lids) & C16 (cold shadow) ONLY in legacy mode (no V3 expression plan)
-        if plan is None:
-            fh, fw = fr["h"], fr["w"]
-            yy, _ = np.mgrid[0:fh, 0:fw].astype(np.float32)
+        # Execute declarative composite recipes when declared in `expression_plan.json` (zero hardcoded c14/c16!)
+        fh, fw = fr["h"], fr["w"]
+        yy, _ = np.mgrid[0:fh, 0:fw].astype(np.float32)
+        synthesized_composites: list[dict] = []
+        if plan is not None and isinstance(plan.get("composites"), list):
+            for comp in plan["composites"]:
+                if not isinstance(comp, dict):
+                    continue
+                comp_id = str(comp.get("id") or "").strip()
+                recipe = str(comp.get("recipe") or "").strip().lower()
+                srcs = [str(s).strip() for s in (comp.get("sources") or [])]
+                c_params = comp.get("params") if isinstance(comp.get("params"), dict) else {}
+                if not comp_id or len(srcs) < 2 or srcs[0] not in cal_faces or srcs[1] not in cal_faces:
+                    continue
+                if comp_id in compiled_overlays:
+                    continue
+                out_face: np.ndarray | None = None
+                if recipe == "mirror_eye_blend":
+                    # sources = [base_face_id, eye_mirror_source_id]
+                    mid_x = int(round(manifest["head_center"][0] - fr["x0"]))
+                    base_f = cal_faces[srcs[0]].copy()
+                    eye_f = cal_faces[srcs[1]]
+                    sym = eye_f.copy()
+                    mirrored = eye_f[:, :mid_x][:, ::-1]
+                    use_w = min(fw - mid_x, mirrored.shape[1])
+                    sym[:, mid_x : mid_x + use_w] = mirrored[:, :use_w]
+                    y_top = float(c_params.get("y_top_ratio", 0.34))
+                    y_bot = float(c_params.get("y_bot_ratio", 0.64))
+                    eye_blend = np.clip((fh * y_bot - yy) / 28.0, 0.0, 1.0) * np.clip((yy - fh * y_top) / 22.0, 0.0, 1.0)
+                    out_face = base_f * (1.0 - eye_blend[:, :, None]) + sym * eye_blend[:, :, None]
+                elif recipe == "forehead_shadow":
+                    # sources = [base_face_id, shadow_source_id]
+                    base_f = cal_faces[srcs[0]].copy()
+                    strength = max(0.05, min(1.5, float(c_params.get("strength", 0.65))))
+                    y_top = float(c_params.get("y_top_ratio", 0.16))
+                    y_bot = float(c_params.get("y_bot_ratio", 0.56))
+                    shadow_delta = np.minimum(0.0, cal_faces[srcs[1]] - head_face_rgb)
+                    shadow_w = np.clip((fh * y_bot - yy) / 56.0, 0.0, 1.0) * np.clip((yy - fh * y_top) / 28.0, 0.0, 1.0)
+                    out_face = np.clip(base_f + shadow_delta * (shadow_w[:, :, None] * strength), 0.0, 255.0)
+                if out_face is not None:
+                    rel_c = f"assets/expressions/expr_upper_{comp_id}.png"
+                    staged_files[rel_c] = png_bytes(extract_upper_expression_rgba(out_face, head_alpha, manifest))
+                    compiled_overlays[comp_id] = rel_c
+                    report[comp_id] = {"source": f"composite:{recipe}({srcs[0]},{srcs[1]})", "stats": {}, "variation_diff": 0.0, "mouth": None}
+                    synthesized_composites.append(comp)
+
+        # Synthesize legacy C14 (cozy closed lids) & C16 (cold shadow) ONLY in pure legacy V2.5 mode
+        if plan is None and not freeform_mode:
             if "c12" in cal_faces and "c09" in cal_faces:
                 mid_x = int(round(manifest["head_center"][0] - fr["x0"]))
                 f14_face = cal_faces["c09"].copy()
@@ -844,13 +1078,37 @@ def patch_character_expressions(
         if str(tools_dir) not in sys.path:
             sys.path.insert(0, str(tools_dir))
         from persona_architect import compile_expression_plan_to_rig
+        plan_for_rig = dict(plan)
+        if synthesized_composites:
+            existing_ids = {str(it.get("id", "")) for it in (plan.get("expressions") or [])}
+            extra_exprs = list(plan.get("expressions") or [])
+            for comp in synthesized_composites:
+                cid_c = str(comp["id"])
+                if cid_c not in existing_ids:
+                    extra_exprs.append({
+                        "id": cid_c,
+                        "code": f"X{len(extra_exprs)+1:02d}",
+                        "label": str(comp.get("label") or cid_c),
+                        "category": str(comp.get("category") or "custom"),
+                        "mode": "overlay",
+                        "semantic_tags": list(comp.get("semantic_tags") or []),
+                        "trigger_conditions": [str(comp.get("label") or cid_c)],
+                        "desc": str(comp.get("desc") or f"Composite ({comp.get('recipe')})"),
+                        "mouth": {"mouth_id": str(comp.get("mouth") or "mouth_closed")},
+                        "voice_style": {"speechTone": str(comp.get("speechTone") or "neutral")},
+                        "motion": {"blinkable": comp.get("recipe") != "mirror_eye_blend"},
+                    })
+                    existing_ids.add(cid_c)
+            plan_for_rig["expressions"] = extra_exprs
         expr_rig = compile_expression_plan_to_rig(
-            plan,
+            plan_for_rig,
             char_id=char_id,
             compiled_overlays=compiled_overlays,
             available_mouths=set(visemes_map.keys()),
             include_uncompiled_as_procedural=include_uncompiled_procedural,
         )
+    elif freeform_mode:
+        expr_rig = build_freeform_expressions_rig_json(char_id, new_manifest, compiled_overlays, set(visemes_map.keys()), auto_mouths)
     else:
         expr_rig = build_expressions_rig_json(char_id, new_manifest, compiled_overlays, set(visemes_map.keys()))
     staged_files["expressions_rig.json"] = (json.dumps(expr_rig, ensure_ascii=False, indent=2) + "\n").encode("utf-8")

@@ -72,12 +72,12 @@ python tools/demon_workflow.py compile-v2 \
 - `--theme` 可选 `moonlight`（冷月星辉）、`gothic`（哥特绯红）、`daylight`（清透日间）。
 - 编译完成后会自动生成纯白底 `512×512` 正脸锚点：`./runtime/characters/<char_id>/stage0/face_anchor_512.png`，并在 `assets/rig_manifest.json` 写入精确的 `stage0_anchor_box`。
 
-### Step 5：基于锚点生成原画级表情图（支持 2×2 或单张）& 亚像素解耦编译（灵魂所在）
-1. 若本机/会话具备内置生图能力，以 `runtime/characters/<char_id>/stage0/face_anchor_512.png` 为严格一致性参考图，结合 Stage 0 挖掘的视觉解剖描述生成 **1 至 3 批 2×2 四宫格原画表情表**（`batch1_raw.png`..`batch3_raw.png`）。
-   - **额度耗尽或无内置生图时的标准接力策略（严禁降级为 Emoji！）**：立即运行 `python tools/demon_workflow.py gen-stage0-kit --char "<char_id>" --name-zh "<中文名>" --name-en "<英文名>" --source-work "<作品名>"`（如有 `DEEPSEEK_API_KEY` 可加 `--auto-deepseek`），直接把生成的**豆包/即梦中文提示词**或**Gemini 网页版/ChatGPT 英文提示词**与 `face_anchor_512.png` 交给用户，用户用网页端生好四宫格（`batch1_raw.jpg/.webp/.png`）或单张图（`c02.jpg..c13.png`）放回 `./work/<char_id>/stage0_expressions/` 即可无缝继续！
+### Step 5：基于锚点生成原画级表情图（反模板化 · 任意网格或自由单张）& 亚像素解耦编译（灵魂所在）
+1. **严禁机械套用固定 `C02–C13` 情绪槽位凑数**！优先用 `create-persona --expr-count auto --grid <2x2|3x2|3x3|single>` 按角色真实情绪分布、`expression_style_map`（如生气是鼓腮/沉默/冷笑还是异常礼貌）与 `omitted_emotions` 生成解耦的 `expression_plan.json`（1–40 套，宁缺毋滥）。若本机/会话具备内置生图能力，以 `runtime/characters/<char_id>/stage0/face_anchor_512.png` 为严格一致性参考图生成对应原画表情表或单张图。
+   - **额度耗尽或无内置生图时的标准接力策略（严禁降级为 Emoji！）**：立即运行 `python tools/demon_workflow.py gen-stage0-kit --char "<char_id>" --name-zh "<中文名>" --name-en "<英文名>" --source-work "<作品名>" --expr-count auto`（如有 `DEEPSEEK_API_KEY` 可加 `--auto-deepseek`），直接把生成的**豆包/即梦中文提示词**或**Gemini 网页版/ChatGPT 英文提示词**与 `face_anchor_512.png` 交给用户，用户用网页端生好宫格（`batch1_raw.jpg/.webp/.png`）或自由命名单张图（如 `polite_cold_smile.png`，也兼容旧版 `c02..c13`）放回 `./work/<char_id>/stage0_expressions/` 即可无缝继续！
    - **强制提示词约束**：纯白 `#FFFFFF` 背景；无网格分割线、无文字、无水印、无卡通 Emoji 蓝汗滴；必须保持与参考锚点**完全一致的头位、头型、发丝、耳朵、耳饰、衣领与原画线稿风格**，仅变化眉、眼、嘴、腮红、泪光或额头阴影。
    - 必须**目视检查**每张生成图无崩坏、无错位、无纯白空格后再进入下一步。
-2. 执行亚像素对齐、上半脸与透明口型解耦编译（原生兼容 `.png/.jpg/.webp`、2×2 四宫格与 `c02..c13` 单张覆盖模式，自动免疫角落水印与微弱网格线，支持锁文件全量回滚，自动写入 `expressions_rig.json` 与更新 `rig_manifest.json`）：
+2. 执行亚像素对齐、上半脸与透明口型解耦编译（原生兼容 `.png/.jpg/.webp`、任意 `cols×rows` 网格、免规划自由命名单张与旧版 `c02..c13` 覆盖模式，自动免疫角落水印与内部分割线，支持锁文件全量回滚，自动写入 `expressions_rig.json` 与更新 `rig_manifest.json`）：
 ```bash
 python tools/demon_workflow.py patch-expressions \
   --char "<char_id>" \

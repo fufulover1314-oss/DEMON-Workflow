@@ -60,19 +60,30 @@ python tools/demon_workflow.py lock-persona --char my_oc --lock personality.core
 python tools/demon_workflow.py install-profile --char my_oc
 ```
 
-### 3. 解耦语义化表情系统（支持任意 ID 与数量）
+### 3. 反模板化语义表情与行为节奏系统（自由数量、任意网格、同情绪差异化）
 
-`expression_plan.json`（默认 14 套，支持 `--expr-count 4..24`）彻底解除 `c01–c16` 固定编号语义绑定，按 `base` / `personality` / `signature` 分类，每条包含独立语义 ID（如 `sunny_grin`、`lazy_stare`、`soft_comfort`）、情绪强度 `intensity`、五官解剖 `facial_anatomy`、触发条件、口型配置、语音风格 `voice_style` 与物理动作 `motion`。
+`expression_plan.json`（支持 `--expr-count 1..40` 或 `--expr-count auto` / `0` 由 AI 按角色真实性格自主决定数量，宁缺毋滥；默认 `14`）彻底解除 `c01–c16` 固定编号语义绑定，按 `base` / `personality` / `signature` / `canon` / `subtle` / `custom` 自由分类。
+
+配套写入 `character_profile.json` 的 `expression_profile` 负责区分“不同角色对同一种情绪的表达方式”：
+- `expression_style_map`：`when_angry / when_happy / when_sad / when_shy / ...`（例如生气可以是鼓腮、沉默、冷笑或异常礼貌微笑发冷）；
+- `omitted_emotions`：显式列出本角色刻意不做的情绪（如克制角色省略「夸张大哭」「惊恐石化」），不再硬凑模板格；
+- `reaction_speed`：`instant / snappy / measured / slow_deadpan / guarded_then_soft` 五档反应节奏，直接驱动 WebGL2 参数混合速率、贴片淡入淡出、头部弹簧刚度/阻尼与服务端回落延迟（`return_to_base_delay_s`）；
+- 每条表情支持可选 `transition`（单表情覆写混合速率与停留时长）、`viseme_chain`（专属说话口型序列）与 `source_reference`（原作分镜/立绘差分出处）；顶层支持声明式 `composites`（`mirror_eye_blend` / `forehead_shadow`）取代硬编码 `c14`/`c16`。
 
 ```bash
 # 方式 A：生图前先用程序化表情方案联调运行时（诚实标注 asset_mode: procedural_plan）
 python tools/demon_workflow.py compile-expression-plan --char my_oc
 
-# 方式 B：用豆包/即梦/Gemini/GPT 按提示词生成 2×2 四宫格或单张 `<expr_id>.png` 后正式编译
+# 方式 B：用豆包/即梦/Gemini/GPT 按提示词生成任意网格（--grid 2x2 / 3x2 / 3x3 / 4x4 / single）或单张 `<expr_id>.png` 后正式编译
 python tools/demon_workflow.py patch-expressions \
   --char my_oc \
   --stage0-dir ./work/my_oc/stage0_expressions \
   --plan ./work/my_oc/stage0_kit/expression_plan.json
+
+# 方式 C：无 expression_plan.json 时，直接把任意自由命名的单张原画差分（如 polite_cold_smile.png）丢进目录即可编译
+python tools/demon_workflow.py patch-expressions \
+  --char my_oc \
+  --stage0-dir ./work/my_oc/stage0_expressions
 ```
 
 > **防外貌污染检查**：`create-persona` 会自动检测 `expression_plan.json` 的 `visual_features` 是否意外混入参考角色姓名或禁用视觉词（`reference_leakage_hits`）。

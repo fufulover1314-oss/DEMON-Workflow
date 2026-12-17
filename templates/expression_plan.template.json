@@ -6,15 +6,21 @@
     "en": "YourCharacter"
   },
   "style_summary": "填写原画线稿与配色风格摘要",
+  "grid": [2, 2],
   "default_preset": "default_neutral",
   "headrub_preset": "cozy_closed",
   "poke_preset": "light_pout",
+  "omitted_emotions": [
+    "夸张大哭：若不符合本角色性格可直接省略，不要为凑数硬编"
+  ],
   "batches": [
     {
       "name": "batch1_raw",
+      "grid": [2, 2],
       "slots": ["gentle_smile", "playful_tease", "cozy_closed", "light_pout"]
     }
   ],
+  "composites": [],
   "expressions": [
     {
       "id": "default_neutral",

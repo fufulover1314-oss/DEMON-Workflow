@@ -1457,6 +1457,279 @@ class TestDemonWorkflowPipeline(unittest.TestCase):
             self.assertEqual(h["idle_config"]["breath_speed"], 1.65)
             self.assertEqual(h["expression_count"], 4)
 
+    def test_23_expression_profile_freeform_count_and_grids(self):
+        import persona_architect as pa
+
+        # 1. parse_expr_count & parse_grid_spec
+        self.assertEqual(pa.parse_expr_count("auto"), 0)
+        self.assertEqual(pa.parse_expr_count("0"), 0)
+        self.assertEqual(pa.parse_expr_count("1"), 1)
+        self.assertEqual(pa.parse_expr_count("40"), 40)
+        self.assertEqual(pa.parse_expr_count("99"), 40)
+        self.assertEqual(pa.parse_grid_spec("3x3"), (3, 3))
+        self.assertEqual(pa.parse_grid_spec("3×2"), (3, 2))
+        self.assertEqual(pa.parse_grid_spec("single"), (1, 1))
+        self.assertEqual(pa.parse_grid_spec([4, 2]), (4, 2))
+
+        # 2. Reaction speed presets + echoed baseline guard
+        rs_slow = pa.normalize_reaction_speed({"preset": "slow_deadpan", "param_blend_rate": 8.5, "overlay_fade_in_s": 0.154})
+        self.assertEqual(rs_slow["preset"], "slow_deadpan")
+        self.assertLess(rs_slow["param_blend_rate"], 6.0)
+        self.assertGreater(rs_slow["return_to_base_delay_s"], 1.5)
+        rs_snap = pa.normalize_reaction_speed({"preset": "snappy"})
+        self.assertGreater(rs_snap["head_stiffness_scale"], 1.1)
+
+        # 3. Single-expression (count=1) and large (count=28) plans + 3x3 & single grids + new categories
+        one = pa.sanitize_expression_plan(
+            [{"id": "only_base", "label": "极简常态", "category": "base", "mode": "base_live"}],
+            char_id="min_c", name_zh="极简", name_en="Min", grid="1x1",
+        )
+        self.assertEqual(one["counts"]["total"], 1)
+        self.assertEqual(one["batches"], [])
+
+        many_specs = [{"id": "base_still", "label": "常态", "category": "base", "mode": "base_live"}] + [
+            {
+                "id": f"canon_expr_{i:02d}",
+                "label": f"表情{i}",
+                "category": "canon" if i % 2 == 0 else "subtle",
+                "mode": "overlay",
+                "transition": {"blend_rate": 5.2, "hold_s": 2.4} if i == 1 else {},
+                "viseme_chain": ["mouth_closed", "mouth_parted", "mouth_open_soft"] if i == 1 else [],
+                "source_reference": {"kind": "galgame_cg", "label": "ep03_diff_02"} if i == 1 else None,
+            }
+            for i in range(1, 28)
+        ]
+        ep_prof = pa.normalize_expression_profile({
+            "expression_style_map": {"when_angry": "突然变得异常礼貌、微笑发冷"},
+            "omitted_emotions": [{"emotion": "夸张大哭", "reason": "克制性格从不失控"}],
+            "reaction_speed": {"preset": "guarded_then_soft"},
+        })
+        plan_3x3 = pa.sanitize_expression_plan(
+            many_specs, char_id="rich_c", name_zh="丰富", name_en="Rich",
+            grid="3x3", expression_profile=ep_prof,
+        )
+        self.assertEqual(plan_3x3["counts"]["total"], 28)
+        self.assertEqual(plan_3x3["counts"]["canon"], 13)
+        self.assertEqual(plan_3x3["counts"]["subtle"], 14)
+        self.assertEqual(plan_3x3["grid"], [3, 3])
+        self.assertEqual(len(plan_3x3["batches"]), 3)  # 27 overlays / 9 per 3x3 batch
+        self.assertEqual(plan_3x3["batches"][0]["grid"], [3, 3])
+        self.assertEqual(len(plan_3x3["batches"][0]["slots"]), 9)
+        self.assertTrue(any("夸张大哭" in x for x in plan_3x3["omitted_emotions"]))
+
+        plan_single = pa.sanitize_expression_plan(many_specs[:5], char_id="rich_c", name_zh="丰富", name_en="Rich", grid="single")
+        self.assertEqual(plan_single["grid"], [1, 1])
+        self.assertEqual(plan_single["batches"], [])
+
+        rig = pa.compile_expression_plan_to_rig(plan_3x3, include_uncompiled_as_procedural=True)
+        self.assertEqual(rig["reaction_speed"]["preset"], "guarded_then_soft")
+        self.assertIn("异常礼貌", rig["expression_style_map"]["when_angry"])
+        self.assertEqual(rig["presets"]["canon_expr_01"]["transition"]["hold_s"], 2.4)
+        self.assertEqual(rig["presets"]["canon_expr_01"]["viseme_chain"], ["mouth_closed", "mouth_parted", "mouth_open_soft"])
+        self.assertEqual(rig["presets"]["canon_expr_01"]["source_reference"]["label"], "ep03_diff_02")
+
+        # 4. Offline expr_count=0 (auto) produces asymmetric counts (low < bright) and prompt enforces anti-template rule
+        with tempfile.TemporaryDirectory() as td:
+            r_low = pa.create_persona_bundle(char_id="auto_l", name_zh="静", name_en="Low", out_dir=Path(td) / "low", user_hints="安静、慵懒、寡言", expr_count=0)
+            r_hi = pa.create_persona_bundle(char_id="auto_h", name_zh="晴", name_en="High", out_dir=Path(td) / "hi", user_hints="活泼开朗、精力充沛", expr_count=0)
+            self.assertLess(r_low["expression_counts"]["total"], r_hi["expression_counts"]["total"])
+            prompt_txt = Path(r_low["prompt_markdown"]).read_text(encoding="utf-8")
+            self.assertIn("反模板化铁律", prompt_txt)
+            self.assertIn("自由决定数量", prompt_txt)
+            prev_txt = Path(r_low["preview_markdown"]).read_text(encoding="utf-8")
+            self.assertIn("反应速度档位", prev_txt)
+            self.assertIn("刻意省略的情绪", prev_txt)
+
+    def test_24_freeform_filenames_arbitrary_3x2_grid_and_declarative_composites(self):
+        import persona_architect as pa
+        import v2_expression_patcher as ep
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            char_free = root / "char_free"
+            shutil.copytree(REPO_ROOT / "runtime" / "characters" / "aria", char_free)
+            anchor = Image.open(char_free / "stage0" / "face_anchor_512.png").convert("RGB")
+
+            def _make_tile(color: tuple[int, int, int], box: list[int], forehead_dark: bool = False) -> Image.Image:
+                im = anchor.copy()
+                d = ImageDraw.Draw(im)
+                if forehead_dark:
+                    d.rectangle([165, 138, 345, 225], fill=(40, 48, 72))
+                d.ellipse(box, fill=color, outline=(50, 40, 60), width=4)
+                return im
+
+            # 1. Freeform arbitrary PNG filenames with NO expression_plan.json
+            s0_free = root / "s0_free"
+            s0_free.mkdir()
+            _make_tile((240, 170, 190), [195, 210, 295, 285]).save(s0_free / "polite_cold_smile.png")
+            _make_tile((150, 175, 220), [210, 200, 315, 295]).save(s0_free / "silent_stare.png")
+            _make_tile((255, 210, 165), [185, 225, 285, 305]).save(s0_free / "rare_warm.png")
+            # Reserved helper image must be ignored!
+            Image.new("RGB", (64, 64), (255, 255, 255)).save(s0_free / "qa_contact.png")
+
+            res_free = ep.patch_character_expressions("aria", s0_free, char_dir=char_free, skip_esrgan=True)
+            self.assertTrue(res_free["ok"])
+            self.assertEqual(res_free["asset_mode"], "freeform_overlays")
+            self.assertEqual(res_free["overlays_compiled"], 3)
+            rig_free = json.loads((char_free / "expressions_rig.json").read_text(encoding="utf-8"))
+            self.assertEqual(rig_free["schema_version"], 3)
+            self.assertEqual(rig_free["default_preset"], "default_neutral")
+            self.assertEqual(set(rig_free["presets"].keys()), {"default_neutral", "polite_cold_smile", "silent_stare", "rare_warm"})
+            self.assertNotIn("c14", rig_free["presets"])
+            self.assertNotIn("c16", rig_free["presets"])
+
+            # 2. 3x2 grid (5 slots + 1 empty cell) + declarative forehead_shadow composite (no c10/c06/c16!)
+            char_grid = root / "char_grid"
+            shutil.copytree(REPO_ROOT / "runtime" / "characters" / "aria", char_grid)
+            plan = pa.sanitize_expression_plan(
+                [
+                    {"id": "still_base", "label": "静默常态", "category": "base", "mode": "base_live"},
+                    {"id": "flat_gaze", "label": "平视", "category": "subtle", "mode": "overlay"},
+                    {"id": "gloom_source", "label": "阴沉", "category": "subtle", "mode": "overlay"},
+                    {"id": "tiny_nod", "label": "微颔", "category": "subtle", "mode": "overlay"},
+                    {"id": "dry_brow", "label": "挑眉", "category": "personality", "mode": "overlay"},
+                    {"id": "faint_warm", "label": "微暖", "category": "signature", "mode": "overlay"},
+                ],
+                char_id="aria", name_zh="格测", name_en="GridTest",
+                grid="3x2",
+                composites=[{
+                    "id": "cold_pressure",
+                    "label": "冷压凝视",
+                    "recipe": "forehead_shadow",
+                    "sources": ["flat_gaze", "gloom_source"],
+                    "params": {"strength": 0.75},
+                    "semantic_tags": ["serious", "cold"],
+                }],
+            )
+            plan_p = root / "grid_plan.json"
+            plan_p.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+            s0_grid = root / "s0_grid"
+            s0_grid.mkdir()
+            sheet = Image.new("RGB", (512 * 3, 512 * 2), (255, 255, 255))
+            tiles_5 = [
+                _make_tile((170, 200, 230), [185, 210, 265, 280]),
+                _make_tile((120, 125, 160), [245, 215, 330, 290], forehead_dark=True),
+                _make_tile((230, 185, 150), [200, 240, 290, 320]),
+                _make_tile((195, 230, 180), [180, 195, 255, 265]),
+                _make_tile((245, 190, 225), [250, 240, 325, 315]),
+            ]
+            for idx, tim in enumerate(tiles_5):
+                r, c = divmod(idx, 3)
+                sheet.paste(tim, (c * 512, r * 512))
+            sheet.save(s0_grid / "batch1_raw.png")
+
+            res_g = ep.patch_character_expressions("aria", s0_grid, char_dir=char_grid, plan_path=plan_p, skip_esrgan=True)
+            self.assertTrue(res_g["ok"])
+            self.assertEqual(res_g["overlays_compiled"], 6)  # 5 from 3x2 grid + 1 declarative composite
+            self.assertTrue((char_grid / "assets" / "expressions" / "expr_upper_cold_pressure.png").is_file())
+            rig_g = json.loads((char_grid / "expressions_rig.json").read_text(encoding="utf-8"))
+            self.assertIn("cold_pressure", rig_g["presets"])
+            self.assertNotIn("c16", rig_g["presets"])
+
+    def test_25_canon_stage0_kit_preserves_custom_semantic_ids(self):
+        import inspect
+        import stage0_prompt_kit as s0
+
+        src_text = inspect.getsource(s0.call_deepseek_stage0_research)
+        self.assertIn("反模板化", src_text)
+        self.assertIn("expression_profile", src_text)
+
+        custom_7 = [
+            {"id": "polite_cold_smile", "label": "礼貌发冷", "zh_prompt": "笑意不达眼底", "en_prompt": "Cold polite smile"},
+            {"id": "silent_avert", "label": "沉默移目", "zh_prompt": "眼神平静移开", "en_prompt": "Quiet averted gaze"},
+            {"id": "measured_nod", "label": "克制点头", "zh_prompt": "眉眼平稳", "en_prompt": "Measured calm nod"},
+            {"id": "thin_smirk", "label": "淡薄冷笑", "zh_prompt": "唇角极浅一勾", "en_prompt": "Thin cool smirk"},
+            {"id": "quiet_fatigue", "label": "隐忍倦意", "zh_prompt": "眼皮略沉", "en_prompt": "Quiet restrained fatigue"},
+            {"id": "guarded_blink", "label": "审视微眯", "zh_prompt": "一侧眉轻挑", "en_prompt": "Guarded squinting gaze"},
+            {"id": "rare_softening", "label": "罕见松弛", "zh_prompt": "眼尾极轻柔化", "en_prompt": "Rare softened eyes"},
+        ]
+        fake_resp = {
+            "character_profile": {
+                "character_id": "canon_demo",
+                "display_name": {"zh": "雾枝", "en": "Kirieda"},
+                "expression_profile": {
+                    "expression_style_map": {"when_angry": "变得异常礼貌、微笑发冷"},
+                    "omitted_emotions": ["夸张大哭：极度克制"],
+                    "reaction_speed": {"preset": "slow_deadpan"},
+                },
+            },
+            "expressions": custom_7,
+        }
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td) / "kit"
+            with mock.patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test_dummy_canon_key_123"}), \
+                 mock.patch.object(s0, "call_deepseek_stage0_research", return_value=fake_resp):
+                res = s0.generate_stage0_kit(
+                    "canon_demo", "雾枝", "Kirieda", "原创测试物语", out_dir,
+                    auto_deepseek=True, install_to_runtime=False, grid="3x3",
+                )
+            self.assertTrue(res["ok"])
+            self.assertTrue(Path(res["expression_plan"]).is_file())
+            plan = json.loads(Path(res["expression_plan"]).read_text(encoding="utf-8"))
+            ids = {it["id"] for it in plan["expressions"]}
+            for item in custom_7:
+                self.assertIn(item["id"], ids)
+            self.assertEqual(plan["grid"], [3, 3])
+            self.assertEqual(plan["reaction_speed"]["preset"], "slow_deadpan")
+            p1_txt = (out_dir / "01_DEEPSEEK_CHARACTER_RESEARCH_PROMPT.md").read_text(encoding="utf-8")
+            self.assertIn("严禁机械套用固定 C02-C13", p1_txt)
+            p2_txt = (out_dir / "02_DOUBAO_IMAGE_PROMPTS_ZH.md").read_text(encoding="utf-8")
+            self.assertIn("polite_cold_smile", p2_txt)
+            self.assertIn("3×3", p2_txt)
+
+    def test_26_server_expression_profile_injection_and_transition_hold(self):
+        profile = {
+            "schema_version": "3.0.0",
+            "character_id": "arch_cold",
+            "display_name": {"zh": "冷礼", "en": "Reirei"},
+            "creation_meta": {"mode": "assisted_creation", "is_original": True},
+            "personality": {"archetype": "越生气越礼貌的克制角色", "core_traits": ["克制", "礼貌发冷"]},
+            "expression_profile": {
+                "expression_style_map": {"when_angry": "突然变得异常礼貌、微笑发冷"},
+                "omitted_emotions": ["夸张大哭：绝不失控"],
+                "reaction_speed": {"preset": "slow_deadpan", "return_to_base_delay_s": 2.3},
+                "micro_habits": ["生气前先停顿半拍"],
+            },
+        }
+        expr_rig = {
+            "schema_version": 3,
+            "character_id": "arch_cold",
+            "default_preset": "calm_base",
+            "presets": {
+                "calm_base": {"code": "B01", "label": "平静", "speechTone": "neutral"},
+                "polite_cold": {
+                    "code": "S01", "label": "礼貌发冷", "speechTone": "neutral",
+                    "transition": {"blend_rate": 4.2, "overlay_fade_in_s": 0.32, "hold_s": 3.1},
+                },
+            },
+        }
+        brain = rt_server.StandaloneCharacterBrain("arch_cold", profile, {"primary_engine": "mute"}, expr_rig, mock=True)
+        self.assertIn("突然变得异常礼貌、微笑发冷", brain.system_prompt)
+        self.assertIn("夸张大哭：绝不失控", brain.system_prompt)
+        self.assertIn("slow_deadpan", brain.system_prompt)
+        h = brain.health()
+        self.assertEqual(h["reaction_speed"]["preset"], "slow_deadpan")
+        self.assertIn("when_angry", h["expression_profile"]["expression_style_map"])
+
+        # Per-preset transition.hold_s overrides return_to_base_delay_s and attaches transition to beat
+        ch_tr = brain._build_timed_choreography(
+            {"reply": "没关系，您请便。", "action": "polite_cold", "mood": "angry", "emotion_intent": "礼貌发冷",
+             "beats": [{"text": "没关系，您请便。", "action": "polite_cold", "tone": "neutral"}]},
+            audio_duration_s=2.0,
+        )
+        self.assertAlmostEqual(ch_tr["duration_s"], 5.1, places=2)  # 2.0 + 3.1
+        self.assertEqual(ch_tr["beats"][0]["transition"]["blend_rate"], 4.2)
+        self.assertEqual(ch_tr["emotion_intent"], "礼貌发冷")
+
+        # Without per-preset hold_s, uses reaction_speed.return_to_base_delay_s (2.3)
+        ch_rs = brain._build_timed_choreography(
+            {"reply": "嗯。", "action": "calm_base", "mood": "neutral",
+             "beats": [{"text": "嗯。", "action": "calm_base", "tone": "neutral"}]},
+            audio_duration_s=1.0,
+        )
+        self.assertAlmostEqual(ch_rs["duration_s"], 3.3, places=2)  # 1.0 + 2.3
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

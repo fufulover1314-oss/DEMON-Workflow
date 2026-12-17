@@ -15,9 +15,10 @@ Core guarantees:
     from appearance; avoid meaningless cutesy filler and repetitive catchphrase spam.
   - Field locking: users can edit and lock any dotted JSON path (e.g. `personality.core_traits`,
     `voice_profile`) and regenerate the remaining fields without overwriting locked content.
-  - Decoupled semantic expressions: generates character-specific `expression_plan.json` (default
-    14 entries across `base`, `personality`, `signature`; configurable 4-24) with arbitrary
-    semantic snake_case IDs, trigger conditions, visual features, voice style, and motion params.
+  - Decoupled semantic expressions: generates character-specific `expression_plan.json` (1-40
+    expressions, or `0`/`auto` for character-driven count; arbitrary semantic snake_case IDs,
+    `expression_profile` with same-emotion habit mapping, `omitted_emotions`, `reaction_speed`,
+    arbitrary `cols x rows` or single-image grids, and declarative `composites`).
   - 100% V2.5 backward compatible: writes `personality.traits`, `interaction_reactions`,
     `display_name`, and `expressions_rig.json` keys expected by legacy runtime code.
   - Zero character hardcoding: never embeds any specific private or copyrighted character.
@@ -65,8 +66,65 @@ ORIGINAL_WORK_MARKERS = {
     "none", "n/a", "na", "null", "未知", "待补充", "待定", "原创角色（无官方原作）",
 }
 VALID_EXPR_ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,47}$")
-VALID_CATEGORIES = ("base", "personality", "signature")
+VALID_CATEGORIES = ("base", "personality", "signature", "canon", "subtle", "custom")
 VALID_SPEECH_TONES = ("neutral", "happy", "soft", "angry", "flustered", "cry")
+VALID_COMPOSITE_RECIPES = ("mirror_eye_blend", "forehead_shadow")
+MAX_EXPRESSIONS_PER_PLAN = 40
+
+# Character-specific reaction speed & transition presets (`measured` matches the V2.5 baseline).
+REACTION_SPEED_PRESETS: dict[str, dict[str, float]] = {
+    "instant": {
+        "param_blend_rate": 13.5,
+        "overlay_fade_in_s": 0.09,
+        "overlay_fade_out_s": 0.14,
+        "head_stiffness_scale": 1.35,
+        "head_damping_scale": 0.88,
+        "return_to_base_delay_s": 0.9,
+    },
+    "snappy": {
+        "param_blend_rate": 10.8,
+        "overlay_fade_in_s": 0.11,
+        "overlay_fade_out_s": 0.18,
+        "head_stiffness_scale": 1.18,
+        "head_damping_scale": 0.94,
+        "return_to_base_delay_s": 1.0,
+    },
+    "measured": {
+        "param_blend_rate": 8.5,
+        "overlay_fade_in_s": 0.154,
+        "overlay_fade_out_s": 0.22,
+        "head_stiffness_scale": 1.0,
+        "head_damping_scale": 1.0,
+        "return_to_base_delay_s": 1.2,
+    },
+    "slow_deadpan": {
+        "param_blend_rate": 4.8,
+        "overlay_fade_in_s": 0.28,
+        "overlay_fade_out_s": 0.36,
+        "head_stiffness_scale": 0.72,
+        "head_damping_scale": 1.22,
+        "return_to_base_delay_s": 2.0,
+    },
+    "guarded_then_soft": {
+        "param_blend_rate": 6.2,
+        "overlay_fade_in_s": 0.22,
+        "overlay_fade_out_s": 0.30,
+        "head_stiffness_scale": 0.86,
+        "head_damping_scale": 1.12,
+        "return_to_base_delay_s": 1.6,
+    },
+}
+
+DEFAULT_STYLE_MAP_KEYS = (
+    "when_angry",
+    "when_happy",
+    "when_sad",
+    "when_shy",
+    "when_surprised",
+    "when_affectionate",
+    "when_tired",
+    "when_confused",
+)
 DEFAULT_FORBIDDEN_FX = [
     "cartoon blue sweat-drop emoji",
     "text labels or speech bubbles",
@@ -94,6 +152,208 @@ STANDARD_MOUTH_LABELS = {
 
 def utc_now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_expr_count(val: Any, default: int = 14) -> int:
+    """Parse `--expr-count`: accepts `'auto'` / `'0'` (meaning character-driven free count) or `1..40`."""
+    if val is None:
+        return default
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if not s:
+            return default
+        if s in ("auto", "free", "dynamic"):
+            return 0
+        try:
+            n = int(s)
+        except ValueError as e:
+            raise ValueError(f"Invalid expr_count '{val}': expected 'auto' or integer 0..{MAX_EXPRESSIONS_PER_PLAN}.") from e
+    else:
+        n = int(val)
+    if n <= 0:
+        return 0
+    return max(1, min(MAX_EXPRESSIONS_PER_PLAN, n))
+
+
+def parse_grid_spec(val: Any) -> tuple[int, int]:
+    """Parse a contact-sheet grid spec such as `'2x2'`, `'3x2'`, `'3x3'`, `'4x4'`, `'single'`, `'1x1'`, or `[3, 2]`."""
+    if val is None:
+        return (2, 2)
+    if isinstance(val, (tuple, list)) and len(val) == 2:
+        try:
+            c, r = int(val[0]), int(val[1])
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"Invalid grid tuple '{val}'.") from e
+    elif isinstance(val, str):
+        s = val.strip().lower().replace("×", "x").replace("*", "x")
+        if not s:
+            return (2, 2)
+        if s in ("single", "none", "1"):
+            return (1, 1)
+        m = re.fullmatch(r"(\d+)\s*x\s*(\d+)", s)
+        if not m:
+            raise ValueError(f"Invalid grid spec '{val}': expected '<cols>x<rows>' (e.g. 2x2, 3x2, 3x3) or 'single'.")
+        c, r = int(m.group(1)), int(m.group(2))
+    else:
+        raise ValueError(f"Invalid grid spec '{val}'.")
+    if c < 1 or r < 1 or c > 6 or r > 6:
+        raise ValueError(f"Grid dimensions {c}x{r} out of supported range 1x1..6x6.")
+    return (c, r)
+
+
+def _safe_float_clamp(v: Any, lo: float, hi: float, fb: float) -> float:
+    if isinstance(v, bool) or v is None:
+        return fb
+    try:
+        return round(max(lo, min(hi, float(v))), 3)
+    except (TypeError, ValueError):
+        return fb
+
+
+def normalize_reaction_speed(raw_rs: Any, axis: str = "balanced") -> dict[str, Any]:
+    """Normalize `reaction_speed` block into clamped numeric physics/fade timings."""
+    default_preset = "snappy" if axis == "bright" else ("slow_deadpan" if axis == "low" else "measured")
+    rs = raw_rs if isinstance(raw_rs, dict) else {}
+    preset_raw = raw_rs if isinstance(raw_rs, str) else rs.get("preset")
+    preset = str(preset_raw or default_preset).strip().lower().replace("-", "_").replace(" ", "_")
+    if preset not in REACTION_SPEED_PRESETS:
+        preset = default_preset
+    base = REACTION_SPEED_PRESETS[preset]
+
+    # Guard against LLM copying literal measured baseline (8.5 / 0.154) when selecting a different preset
+    echoed_baseline = False
+    if preset != "measured" and rs:
+        try:
+            pb = float(rs.get("param_blend_rate", -1))
+            fi = float(rs.get("overlay_fade_in_s", -1))
+            echoed_baseline = abs(pb - 8.5) < 1e-3 and abs(fi - 0.154) < 1e-3
+        except (TypeError, ValueError):
+            echoed_baseline = False
+
+    if echoed_baseline or not rs:
+        out = {"preset": preset, **base}
+    else:
+        out = {
+            "preset": preset,
+            "param_blend_rate": _safe_float_clamp(rs.get("param_blend_rate"), 2.0, 20.0, base["param_blend_rate"]),
+            "overlay_fade_in_s": _safe_float_clamp(rs.get("overlay_fade_in_s"), 0.05, 0.8, base["overlay_fade_in_s"]),
+            "overlay_fade_out_s": _safe_float_clamp(rs.get("overlay_fade_out_s"), 0.05, 1.0, base["overlay_fade_out_s"]),
+            "head_stiffness_scale": _safe_float_clamp(rs.get("head_stiffness_scale"), 0.45, 1.8, base["head_stiffness_scale"]),
+            "head_damping_scale": _safe_float_clamp(rs.get("head_damping_scale"), 0.65, 1.7, base["head_damping_scale"]),
+            "return_to_base_delay_s": _safe_float_clamp(rs.get("return_to_base_delay_s"), 0.4, 4.5, base["return_to_base_delay_s"]),
+        }
+    return out
+
+
+def _normalize_omitted_emotions(raw: Any) -> list[str]:
+    if not raw:
+        return []
+    out: list[str] = []
+    if isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, dict):
+                emo = str(item.get("emotion") or item.get("name") or "").strip()
+                reason = str(item.get("reason") or item.get("why") or "").strip()
+                if emo:
+                    out.append(f"{emo}：{reason}" if reason else emo)
+            elif isinstance(item, str) and item.strip():
+                out.append(item.strip())
+    elif isinstance(raw, str):
+        out.extend(_split_list(raw))
+    return list(dict.fromkeys(out))[:20]
+
+
+def normalize_expression_profile(raw_ep: Any, axis: str = "balanced") -> dict[str, Any]:
+    """
+    Normalize a character's anti-template `expression_profile`:
+      - `emotional_distribution`: relative frequency / range across emotions (asymmetric, character-driven)
+      - `expression_style_map`: how THIS character uniquely expresses the same emotion (e.g. `when_angry`)
+      - `omitted_emotions`: emotions intentionally NOT forced into the expression sheet
+      - `reaction_speed`: runtime blend rate, overlay fade, head spring scale, return delay
+      - `micro_habits` & `behavioral_notes`: subtle behavioral cadence & restraint rules
+    """
+    ep = raw_ep if isinstance(raw_ep, dict) else {}
+
+    if axis == "bright":
+        default_style = {
+            "when_angry": "直接且短促地表达不满（如轻蹙眉或微微鼓腮抗议），不冷嘲热讽",
+            "when_happy": "眉眼明显舒展、笑容外放自然，反应快",
+            "when_sad": "情绪外露片刻、眼眸微垂放轻声音，很快尝试振作",
+            "when_shy": "短暂视线躲闪并泛起明显浅红，语速微快",
+            "when_surprised": "双眉与眼睛立刻睁大，反应干脆利落",
+            "when_affectionate": "弯眼浅笑、姿态放松靠近",
+            "when_tired": "精力明显下降、半眯眼轻叹，但仍勉强回应",
+            "when_confused": "略微歪头挑眉，直白追问",
+        }
+        default_dist = {"calm_daily": 0.28, "bright_playful": 0.34, "warm_care": 0.16, "annoyed_pout": 0.10, "surprised_shy": 0.08, "tired_low": 0.04}
+        default_omitted = ["阴冷讥笑（与明朗直率底色不符）"]
+    elif axis == "low":
+        default_style = {
+            "when_angry": "不提高音量、不鼓腮撒娇；转为沉默、眼神微冷或平直死鱼眼",
+            "when_happy": "极少夸张大笑，多为眼尾轻微放松或单侧唇角极浅一勾",
+            "when_sad": "安静移开视线、压低声音，几乎不嚎啕大哭",
+            "when_shy": "克制移开目光、耳颊泛起极淡红晕，迅速切回正题",
+            "when_surprised": "仅微微一顿、瞳孔与眉梢轻抬，幅度克制",
+            "when_affectionate": "动作与语气极轻，用安静陪伴代替直白表达",
+            "when_tired": "眼皮沉重微垂、减少说话字数，顺势闭目歇息",
+            "when_confused": "单侧眉极轻挑起，静静审视片刻",
+        }
+        default_dist = {"calm_daily": 0.42, "dry_deadpan": 0.22, "tired_lazy": 0.14, "subtle_warm": 0.12, "cool_annoyed": 0.06, "brief_surprise": 0.04}
+        default_omitted = ["夸张大哭（克制沉静性格不会轻易嚎啕失控）", "满眼星光大叫（幅度过于外放）"]
+    else:
+        default_style = {
+            "when_angry": "保持分寸感地轻蹙眉与收起笑意，直接说出不满点",
+            "when_happy": "温和自然地舒展眉眼微笑，仅在特别开心时弯眼笑开",
+            "when_sad": "眼神略暗、语速放缓，平静坦诚低落而不夸大",
+            "when_shy": "视线轻移、泛起淡粉红晕，微笑略显腼腆",
+            "when_surprised": "眼神微睁、短暂停顿一拍",
+            "when_affectionate": "柔和注视、语气温润安定",
+            "when_tired": "眼神略显倦怠、轻叹放慢节奏",
+            "when_confused": "微微偏头、轻眨眼确认细节",
+        }
+        default_dist = {"calm_daily": 0.34, "warm_gentle": 0.24, "playful_curious": 0.18, "serious_focus": 0.10, "mild_annoyed": 0.08, "tired_soft": 0.06}
+        default_omitted: list[str] = []
+
+    raw_smap = ep.get("expression_style_map") if isinstance(ep.get("expression_style_map"), dict) else {}
+    style_map: dict[str, str] = {}
+    for k in DEFAULT_STYLE_MAP_KEYS:
+        val = str(raw_smap.get(k) or "").strip()
+        style_map[k] = val if val else default_style[k]
+    for k, v in raw_smap.items():
+        ks = str(k).strip()
+        vs = str(v or "").strip()
+        if ks and ks not in style_map and vs:
+            style_map[ks] = vs
+
+    raw_dist = ep.get("emotional_distribution") if isinstance(ep.get("emotional_distribution"), dict) else {}
+    dist: dict[str, Any] = {}
+    for k, v in raw_dist.items():
+        ks = str(k).strip()
+        if not ks:
+            continue
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            dist[ks] = round(max(0.0, float(v)), 3)
+        elif isinstance(v, str) and v.strip():
+            dist[ks] = v.strip()
+    if not dist:
+        dist = dict(default_dist)
+
+    omitted = _normalize_omitted_emotions(ep.get("omitted_emotions"))
+    if not omitted and not raw_ep:
+        omitted = list(default_omitted)
+
+    rs = normalize_reaction_speed(ep.get("reaction_speed"), axis=axis)
+    micro_habits = _split_list(ep.get("micro_habits"))[:10]
+    behavioral_notes = str(ep.get("behavioral_notes") or "").strip()
+
+    return {
+        "emotional_distribution": dist,
+        "expression_style_map": style_map,
+        "omitted_emotions": omitted,
+        "reaction_speed": rs,
+        "micro_habits": micro_habits,
+        "behavioral_notes": behavioral_notes,
+    }
 
 
 def _load_dotenv_if_present() -> None:
@@ -715,7 +975,27 @@ def render_persona_preview_markdown(
     lines.append("")
 
     lines.extend([
-        f"## 3. 专属表情规划清单（共 {len(plan.get('expressions') or [])} 套，默认 `{plan.get('default_preset')}`，摸头 `{plan.get('headrub_preset')}`，戳一戳 `{plan.get('poke_preset')}`）",
+        f"## 3. 专属表情规划清单（共 {len(plan.get('expressions') or [])} 套，网格 `{plan.get('grid', [2, 2])[0]}×{plan.get('grid', [2, 2])[1]}`，默认 `{plan.get('default_preset')}`，摸头 `{plan.get('headrub_preset')}`，戳一戳 `{plan.get('poke_preset')}`）",
+        "",
+    ])
+    ep = profile.get("expression_profile") or {}
+    rs = ep.get("reaction_speed") or plan.get("reaction_speed") or {}
+    smap = ep.get("expression_style_map") or plan.get("expression_style_map") or {}
+    omitted = ep.get("omitted_emotions") or plan.get("omitted_emotions") or []
+    if rs:
+        lines.append(
+            f"- **反应速度档位**：`{rs.get('preset', 'measured')}`"
+            f"（参数混合 `{rs.get('param_blend_rate', 8.5)}`，淡入/淡出 `{rs.get('overlay_fade_in_s', 0.154)}s / {rs.get('overlay_fade_out_s', 0.22)}s`，"
+            f"头部弹簧 `{rs.get('head_stiffness_scale', 1.0)}×`，回落延迟 `{rs.get('return_to_base_delay_s', 1.2)}s`）"
+        )
+    if smap:
+        lines.append("- **同情绪差异化表达习惯**：")
+        for sk in ("when_angry", "when_happy", "when_sad", "when_shy", "when_surprised", "when_affectionate"):
+            if smap.get(sk):
+                lines.append(f"  - `{sk}`：{smap[sk]}")
+    if omitted:
+        lines.append(f"- **刻意省略的情绪（不硬凑模板格）**：{'；'.join(str(x) for x in omitted)}")
+    lines.extend([
         "",
         "| ID | 编号 | 名称 | 分类 | 强度 | 语气 | 触发场景 |",
         "|---|---|---|---|---:|---|---|",
@@ -914,15 +1194,19 @@ def sanitize_expression_plan(
     poke_hint: str = "",
     style_summary: str = "",
     forbidden_fx: list[str] | None = None,
+    grid: Any = (2, 2),
+    expression_profile: dict[str, Any] | None = None,
+    omitted_emotions: list[Any] | None = None,
+    composites: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Validate and normalize a character-specific decoupled `expression_plan.json` (schema 3.0.0)."""
     seen_ids: set[str] = set()
-    cat_counters = {"base": 0, "personality": 0, "signature": 0}
-    cat_prefix = {"base": "B", "personality": "P", "signature": "S"}
+    cat_counters = {c: 0 for c in VALID_CATEGORIES}
+    cat_prefix = {"base": "B", "personality": "P", "signature": "S", "canon": "K", "subtle": "U", "custom": "X"}
     items: list[dict[str, Any]] = []
     global_forbidden = list(dict.fromkeys((forbidden_fx or []) + DEFAULT_FORBIDDEN_FX))
 
-    for idx, raw in enumerate(raw_exprs):
+    for idx, raw in enumerate(raw_exprs[:MAX_EXPRESSIONS_PER_PLAN]):
         if not isinstance(raw, dict):
             continue
         base_id = slugify_expr_id(str(raw.get("id") or f"expr_{idx+1:02d}"), f"expr_{idx+1:02d}")
@@ -1019,7 +1303,47 @@ def sanitize_expression_plan(
         except Exception:
             intensity = 0.55
 
-        items.append({
+        tr_raw = raw.get("transition") if isinstance(raw.get("transition"), dict) else {}
+        transition: dict[str, float] = {}
+        if tr_raw:
+            if "blend_rate" in tr_raw and tr_raw["blend_rate"] is not None:
+                transition["blend_rate"] = _safe_float_clamp(tr_raw["blend_rate"], 1.5, 24.0, 8.5)
+            if "overlay_fade_in_s" in tr_raw and tr_raw["overlay_fade_in_s"] is not None:
+                transition["overlay_fade_in_s"] = _safe_float_clamp(tr_raw["overlay_fade_in_s"], 0.05, 1.0, 0.16)
+            if "overlay_fade_out_s" in tr_raw and tr_raw["overlay_fade_out_s"] is not None:
+                transition["overlay_fade_out_s"] = _safe_float_clamp(tr_raw["overlay_fade_out_s"], 0.05, 1.2, 0.22)
+            if "hold_s" in tr_raw and tr_raw["hold_s"] is not None:
+                transition["hold_s"] = _safe_float_clamp(tr_raw["hold_s"], 0.3, 12.0, 1.5)
+
+        vc_raw = raw.get("viseme_chain")
+        viseme_chain: list[str] = []
+        if isinstance(vc_raw, list):
+            for vm in vc_raw:
+                vms = str(vm or "").strip().lower()
+                if not vms:
+                    continue
+                if not vms.startswith("mouth_"):
+                    vms = "mouth_" + slugify_expr_id(vms, "closed")
+                if vms not in viseme_chain:
+                    viseme_chain.append(vms)
+                if len(viseme_chain) >= 8:
+                    break
+
+        sr_raw = raw.get("source_reference")
+        source_reference: Any = None
+        if isinstance(sr_raw, dict):
+            source_reference = {
+                "kind": str(sr_raw.get("kind") or "reference").strip(),
+                "label": str(sr_raw.get("label") or "").strip(),
+                "file": str(sr_raw.get("file") or "").strip(),
+                "note": str(sr_raw.get("note") or "").strip(),
+            }
+            if not any(source_reference.values()):
+                source_reference = None
+        elif isinstance(sr_raw, str) and sr_raw.strip():
+            source_reference = sr_raw.strip()
+
+        entry_obj: dict[str, Any] = {
             "id": eid,
             "code": code,
             "label": label,
@@ -1035,7 +1359,14 @@ def sanitize_expression_plan(
             "voice_style": voice_style,
             "motion": motion,
             "rig_params": rig_params,
-        })
+        }
+        if transition:
+            entry_obj["transition"] = transition
+        if viseme_chain:
+            entry_obj["viseme_chain"] = viseme_chain
+        if source_reference is not None:
+            entry_obj["source_reference"] = source_reference
+        items.append(entry_obj)
 
     if not items:
         raise ValueError("Expression plan must contain at least 1 expression.")
@@ -1057,21 +1388,57 @@ def sanitize_expression_plan(
     headrub_preset = headrub_hint if headrub_hint in id_set else pick_by_tags(["headrub", "bliss", "cozy_happy", "shy", "comfort", "laugh", "happy"], default_preset)
     poke_preset = poke_hint if poke_hint in id_set else pick_by_tags(["poke", "annoyed", "pout", "sulk", "tease", "deadpan", "surprised"], default_preset)
 
+    cols, rows = parse_grid_spec(grid)
+    per_batch = cols * rows
     overlay_ids = [it["id"] for it in items if it["mode"] == "overlay"]
-    batches = []
-    for b_idx in range(0, len(overlay_ids), 4):
-        chunk = overlay_ids[b_idx : b_idx + 4]
-        batches.append({
-            "name": f"batch{len(batches) + 1}_raw",
-            "slots": chunk,
+    batches: list[dict[str, Any]] = []
+    if per_batch > 1:
+        for b_idx in range(0, len(overlay_ids), per_batch):
+            chunk = overlay_ids[b_idx : b_idx + per_batch]
+            batches.append({
+                "name": f"batch{len(batches) + 1}_raw",
+                "grid": [cols, rows],
+                "slots": chunk,
+            })
+
+    clean_composites: list[dict[str, Any]] = []
+    for comp in (composites or []):
+        if not isinstance(comp, dict):
+            continue
+        recipe = str(comp.get("recipe") or "").strip().lower()
+        if recipe not in VALID_COMPOSITE_RECIPES:
+            continue
+        comp_id = slugify_expr_id(str(comp.get("id") or ""), f"comp_{len(clean_composites)+1}")
+        if not comp_id:
+            continue
+        sources = [slugify_expr_id(str(s), "") for s in (comp.get("sources") or []) if str(s or "").strip()]
+        sources = [s for s in sources if s]
+        if len(sources) < 2:
+            continue
+        params = comp.get("params") if isinstance(comp.get("params"), dict) else {}
+        clean_composites.append({
+            "id": comp_id,
+            "label": str(comp.get("label") or comp_id).strip()[:12],
+            "recipe": recipe,
+            "sources": sources[:2],
+            "params": params,
+            "category": str(comp.get("category") or "custom").strip().lower() if str(comp.get("category") or "custom").strip().lower() in VALID_CATEGORIES else "custom",
+            "mouth": str(comp.get("mouth") or "mouth_closed").strip().lower(),
+            "semantic_tags": [str(t).strip().lower() for t in _split_list(comp.get("semantic_tags"))],
+            "desc": str(comp.get("desc") or "").strip(),
+            "speechTone": str(comp.get("speechTone") or "neutral").strip().lower() if str(comp.get("speechTone") or "neutral").strip().lower() in VALID_SPEECH_TONES else "neutral",
         })
 
-    return {
+    ep = expression_profile if isinstance(expression_profile, dict) else {}
+    merged_omitted = _normalize_omitted_emotions(omitted_emotions if omitted_emotions is not None else ep.get("omitted_emotions"))
+
+    plan_out: dict[str, Any] = {
         "schema_version": "3.0.0",
         "character_id": char_id.strip().lower(),
         "display_name": {"zh": name_zh, "en": name_en},
         "generated_at_utc": utc_now_iso(),
         "style_summary": style_summary,
+        "grid": [cols, rows],
         "default_preset": default_preset,
         "headrub_preset": headrub_preset,
         "poke_preset": poke_preset,
@@ -1080,11 +1447,22 @@ def sanitize_expression_plan(
             "base": sum(1 for it in items if it["category"] == "base"),
             "personality": sum(1 for it in items if it["category"] == "personality"),
             "signature": sum(1 for it in items if it["category"] == "signature"),
+            "canon": sum(1 for it in items if it["category"] == "canon"),
+            "subtle": sum(1 for it in items if it["category"] == "subtle"),
+            "custom": sum(1 for it in items if it["category"] == "custom"),
             "overlay_slots": len(overlay_ids),
+            "composites": len(clean_composites),
         },
+        "omitted_emotions": merged_omitted,
         "batches": batches,
+        "composites": clean_composites,
         "expressions": items,
     }
+    if isinstance(ep.get("reaction_speed"), dict) and ep["reaction_speed"]:
+        plan_out["reaction_speed"] = dict(ep["reaction_speed"])
+    if isinstance(ep.get("expression_style_map"), dict) and ep["expression_style_map"]:
+        plan_out["expression_style_map"] = dict(ep["expression_style_map"])
+    return plan_out
 
 
 def compile_expression_plan_to_rig(
@@ -1182,6 +1560,12 @@ def compile_expression_plan_to_rig(
                 preset[rk] = 0.0
             else:
                 preset[rk] = float(rp.get(rk, dv)) if isinstance(rp.get(rk, dv), (int, float)) else dv
+        if isinstance(it.get("transition"), dict) and it["transition"]:
+            preset["transition"] = dict(it["transition"])
+        if isinstance(it.get("viseme_chain"), list) and it["viseme_chain"]:
+            preset["viseme_chain"] = [str(v) for v in it["viseme_chain"] if str(v)]
+        if it.get("source_reference") is not None:
+            preset["source_reference"] = it["source_reference"]
         if ov_rel:
             preset["irisScale"] = 1.0
         presets[eid] = preset
@@ -1230,6 +1614,12 @@ def compile_expression_plan_to_rig(
         "mouth_ui": mouth_ui,
         "presets": presets,
     }
+    if isinstance(plan.get("reaction_speed"), dict) and plan["reaction_speed"]:
+        out["reaction_speed"] = dict(plan["reaction_speed"])
+    if isinstance(plan.get("expression_style_map"), dict) and plan["expression_style_map"]:
+        out["expression_style_map"] = dict(plan["expression_style_map"])
+    if isinstance(plan.get("omitted_emotions"), list) and plan["omitted_emotions"]:
+        out["omitted_emotions"] = list(plan["omitted_emotions"])
     if asset_mode == "procedural_plan":
         out["demo_badge"] = "程序化表情方案（尚未注入 Stage 0 原画贴片）"
     return out
@@ -1428,6 +1818,8 @@ def sanitize_and_validate_profile(
         "proactive_topics": _split_list(idle_raw.get("proactive_topics"))[:5],
     }
 
+    prof["expression_profile"] = normalize_expression_profile(prof.get("expression_profile"), axis=eff_axis)
+
     prof["expression_catalog"] = {
         "plan_file": expression_plan_ref,
         "semantic_decoupled": True,
@@ -1436,7 +1828,7 @@ def sanitize_and_validate_profile(
     ai_created_sections = [
         "personality.archetype", "personality.contrast", "personality.habits", "personality.flaws",
         "personality.speech_style", "emotional_speech_shifts", "situational_reactions",
-        "user_relationship", "idle_and_proactivity", "expression_plan",
+        "user_relationship", "idle_and_proactivity", "expression_profile", "expression_plan",
     ]
     if not user_facts.get("likes"):
         ai_created_sections.append("personality.likes")
@@ -1557,7 +1949,12 @@ def _offline_expression_specs(axis: str, target_count: int) -> list[dict[str, An
             ("winking_nod", "signature", "overlay", "默契一眨", ["wink", "playful"], "happy", "mouth_smile", "达成默契或鼓励对方时", "一侧眼轻眨成弯弧，另一侧眼温和含笑，轻翘嘴角", "One eye lightly winked shut, other eye warmly smiling, slight upturned smile", 0.12, 32, None),
         ]
 
-    n = max(4, min(24, int(target_count)))
+    tc = parse_expr_count(target_count, default=14)
+    if tc <= 0:
+        # Character-driven asymmetric offline default when `auto` / `0` is requested
+        n = 10 if axis == "low" else (14 if axis == "bright" else 12)
+    else:
+        n = max(1, min(MAX_EXPRESSIONS_PER_PLAN, tc))
     chosen = pool[:n]
     specs = []
     for eid, cat, mode, lbl, tags, tone, mouth_id, trig, zh, en, irot, ibounce, part in chosen:
@@ -1597,6 +1994,7 @@ def build_offline_scaffold(
     visual_identity: dict[str, Any],
     visual_observations: list[str],
     expr_count: int = 14,
+    grid: Any = (2, 2),
 ) -> dict[str, Any]:
     """Build a structurally complete, honest offline Stage 0 bundle without fabricating canon or hardcoding a specific character."""
     axis = _detect_energy_axis(user_facts)
@@ -1629,6 +2027,7 @@ def build_offline_scaffold(
         habits_lines = [f"你好，我是{name_zh}，今天过得怎么样？", "嗯，我听着呢。"]
         proactive_style = "适度温和地关心近况或分享小观察"
 
+    ep_default = normalize_expression_profile(None, axis=axis)
     expr_specs = _offline_expression_specs(axis, expr_count)
     plan = sanitize_expression_plan(
         expr_specs,
@@ -1636,6 +2035,8 @@ def build_offline_scaffold(
         name_zh=name_zh,
         name_en=name_en,
         style_summary=visual_identity.get("palette_and_style", ""),
+        grid=grid,
+        expression_profile=ep_default,
     )
 
     # Bind situational reactions to actual expression IDs from this plan
@@ -1694,6 +2095,7 @@ def build_offline_scaffold(
         },
         "emotional_speech_shifts": shifts,
         "situational_reactions": sit,
+        "expression_profile": ep_default,
         "idle_and_proactivity": {
             "proactive_style": proactive_style,
             "proactive_topics": ["提醒短暂休息", "随口聊一句当前时段", "回应之前聊过的小事"],
@@ -1763,10 +2165,19 @@ def build_stage0_v3_llm_prompts(
     if reference_dossiers:
         ref_block = f"\n【来源 B：参考角色抽象调研档案（仅提取抽象特质，严禁复制姓名/职业/服装/剧情/台词库）】\n{json.dumps(reference_dossiers, ensure_ascii=False, indent=2)}\n"
 
-    n = max(4, min(24, int(expr_count)))
-    n_base = min(4, max(2, n // 4))
-    n_sig = min(5, max(2, n // 4))
-    n_pers = max(1, n - n_base - n_sig)
+    tc = parse_expr_count(expr_count, default=14)
+    if tc <= 0:
+        count_header = "自由决定数量（1–24 套，宁缺毋滥，严禁为凑满 12/14/16 格硬编不合性格的表情！）"
+        count_rule = (
+            "   - **自由数量与非对称分布**：根据本角色真实的情绪丰富度与原作/人设习惯自主决定总套数（1–24 套，例如沉静寡言角色可只需 7–10 套，外放百变角色可到 15–22 套），"
+            "严禁机械平均分配各情绪桶，也严禁为了凑 12 或 16 格强行塞入该角色绝不会露出的表情！"
+        )
+    else:
+        count_header = f"建议约 {tc} 套（软目标，允许按角色实际需要上下浮动，范围 1–{MAX_EXPRESSIONS_PER_PLAN} 套）"
+        count_rule = (
+            f"   - **非对称分布（软目标约 {tc} 套）**：第 1 套必须为 `mode: \"base_live\"` 默认常态表情；其余按本角色真实的情绪占比自由归入 "
+            "`base / personality / signature / canon / subtle / custom`，严禁机械套用「4 基础 + 6 性格 + 4 招牌」等对称配额，也严禁为凑数硬编 OOC 表情。"
+        )
 
     sys_prompt = (
         "你是资深原创角色总监与 2.5D 桌宠交互设计师。你擅长塑造立体、自然、不落俗套、不靠堆砌口癖卖萌的鲜活角色，"
@@ -1792,10 +2203,16 @@ def build_stage0_v3_llm_prompts(
 2. 明确区分 `daily / excited / serious / comfort / tired / annoyed / shy` 七种情绪下的**语言变化**；`situational_reactions` 在日常、认真、安慰、疲惫下必须呈现出与人格一致的差异，禁止变成同一个“通用贴心客服”。
 3. `verbal_habits` 必须是低频自然的表达习惯，严禁要求角色每句都带固定口癖、颜文字或无意义卖萌。
 4. 声音描述 `voice_profile` 仅描述自然音色特征与候选标签，**严禁**指定克隆真人或原作声优声音。
-5. **专属表情规划（共 {n} 套）**：
-   - 彻底解除固定 `c01..c16` 编号语义绑定！为本角色起**有语义的英文 snake_case `id`**（例如 `sunny_grin`、`lazy_stare`、`dry_smirk`、`soft_reassure`），严禁套用千篇一律的通用模板名。
-   - 分配：{n_base} 套 `base`（第 1 套必须为 `mode: "base_live"` 默认常态表情）+ {n_pers} 套 `personality` + {n_sig} 套 `signature`（角色独有招牌表情）。
-   - 每套表情必须包含：独立的 `id`、`code`（如 B01/P01/S01）、`label`（2-5字中文名）、`category`、`mode`（除默认常态用 `base_live` 外其余用 `overlay`）、`semantic_tags`（英文标签数组，方便运行时识别如 `neutral`/`happy`/`comfort`/`tired`/`serious`/`tease`/`headrub`/`poke`/`shy`/`surprised`/`sad`/`sparkle`/`deadpan`/`wink`）、`trigger_conditions`（具体何时触发）、`desc`、`visual_features`（`zh` 给豆包/即梦的精准眉眼嘴中文描述 + `en` 对应英文描述，严禁蓝色卡通水滴汗珠 Emoji、文字或手部）、`mouth`（`mouth_id` 如 `mouth_closed`/`mouth_smile`/`mouth_parted`/`mouth_small_o`/`mouth_open_soft`/`mouth_open_happy`/`mouth_open_shout`/`mouth_grit`/`mouth_smirk`/`mouth_pout`/`mouth_sulk`/`mouth_cat`）、`voice_style`（`speechTone`: `neutral|happy|soft|angry|flustered|cry`，`rate_delta` 如 `"+6%"`/`"-8%"`/`"+0%"`，`pitch_delta` 如 `"+4Hz"`/`"-3Hz"`，`energy`: `low|medium|high`）、`motion`（`impulse_rot` -0.25..0.25，`impulse_bounce` 0..85，`particles`: `null|"headrub"|"angry"|"sparkle"|"soft"`）。
+5. **反模板化铁律与 `expression_profile`（核心！）**：
+   - **严禁套用固定 `C02–C13` 情绪槽位模板**（严禁机械照搬「得意猫嘴 / 委屈泪目 / 夸张大哭 / 呆滞发懵 / 惊恐石化 / 闪亮兴奋 / 别扭鼓腮 / 犯困嗜睡」这套通用清单）！
+   - **同情绪差异化表达（`expression_style_map`）**：同样是生气，有的角色鼓腮抗议，有的沉默半睁眼，有的冷笑，有的反而突然变得异常礼貌微笑发冷；同样是开心，有的弯月大笑，有的只是眼尾极轻放松。请先填写 `character_profile.expression_profile`，再据此设计具体表情！
+   - **刻意省略的情绪（`omitted_emotions`）**：明确列出本角色**不会**被硬塞进表情表的情绪及原因（例如克制角色可省略「夸张大哭」「惊恐石化」，直率角色可省略「阴冷讥笑」）。
+   - **反应速度与动效节奏（`reaction_speed`）**：在 `instant / snappy / measured / slow_deadpan / guarded_then_soft` 中选出最贴合本角色神经反应速度的档位，并可按需微调参数混合速率与淡入淡出时长。
+6. **专属表情规划（{count_header}）**：
+   - 彻底解除固定 `c01..c16` 编号语义绑定！为本角色起**有语义的英文 snake_case `id`**（例如 `polite_cold_smile`、`silent_avert`、`dry_smirk`、`puffy_protest`、`rare_warm_glance`），严禁套用千篇一律的通用模板名。
+{count_rule}
+   - 每套表情必须包含：独立的 `id`、`code`（如 B01/P01/S01/K01/U01/X01）、`label`（2-5字中文名）、`category`（`base|personality|signature|canon|subtle|custom`）、`mode`（除默认常态用 `base_live` 外其余用 `overlay`）、`semantic_tags`（英文标签数组，方便运行时识别如 `neutral`/`happy`/`comfort`/`tired`/`serious`/`tease`/`headrub`/`poke`/`shy`/`surprised`/`sad`/`sparkle`/`deadpan`/`wink`/`polite_cold`/`silent_angry`）、`trigger_conditions`（具体何时触发）、`desc`、`visual_features`（`zh` 给豆包/即梦的精准眉眼嘴中文描述 + `en` 对应英文描述，严禁蓝色卡通水滴汗珠 Emoji、文字或手部）、`mouth`（`mouth_id` 如 `mouth_closed`/`mouth_smile`/`mouth_parted`/`mouth_small_o`/`mouth_open_soft`/`mouth_open_happy`/`mouth_open_shout`/`mouth_grit`/`mouth_smirk`/`mouth_pout`/`mouth_sulk`/`mouth_cat`）、`voice_style`（`speechTone`: `neutral|happy|soft|angry|flustered|cry`，`rate_delta` 如 `"+6%"`/`"-8%"`/`"+0%"`，`pitch_delta` 如 `"+4Hz"`/`"-3Hz"`，`energy`: `low|medium|high`）、`motion`（`impulse_rot` -0.25..0.25，`impulse_bounce` 0..85，`particles`: `null|"headrub"|"angry"|"sparkle"|"soft"`）。
+   - 可选高级字段：`transition`（单表情覆写 `blend_rate` / `overlay_fade_in_s` / `overlay_fade_out_s` / `hold_s`）、`viseme_chain`（该表情说话时偏好的口型序列，如克制角色可用 `["mouth_closed","mouth_parted","mouth_open_soft"]`）、`source_reference`（原作分镜/立绘差分出处说明）。
 
 请严格返回以下 JSON 结构：
 {{
@@ -1856,6 +2273,25 @@ def build_stage0_v3_llm_prompts(
       "age_feel": "young | teen | adult | teen_male",
       "language": "zh-CN | ja-JP | en-US",
       "tags": ["英文音色标签列表"]
+    }},
+    "expression_profile": {{
+      "emotional_distribution": {{"calm_daily": "占比(0-1)或频率说明", "dominant_mood_here": "按本角色真实重心命名"}},
+      "expression_style_map": {{
+        "when_angry": "本角色生气时的独特外显方式（如鼓腮/沉默/冷笑/异常礼貌）",
+        "when_happy": "本角色开心时的独特外显方式",
+        "when_sad": "本角色难过时的独特外显方式",
+        "when_shy": "本角色害羞时的独特外显方式",
+        "when_surprised": "本角色惊讶时的独特外显方式",
+        "when_affectionate": "本角色表达好感时的独特外显方式",
+        "when_tired": "本角色疲惫时的独特外显方式",
+        "when_confused": "本角色困惑时的独特外显方式"
+      }},
+      "omitted_emotions": ["刻意不做的情绪及原因（如：夸张大哭：本角色性格克制）"],
+      "reaction_speed": {{
+        "preset": "instant | snappy | measured | slow_deadpan | guarded_then_soft（按角色真实反应速度选择）"
+      }},
+      "micro_habits": ["细微表情/行为习惯1", "习惯2"],
+      "behavioral_notes": "一句话总结该角色的情绪幅度与克制原则"
     }},
     "idle_and_proactivity": {{
       "energy_level": "low | medium | high（请与性格能量严格一致）",
@@ -1981,6 +2417,7 @@ def create_persona_bundle(
     identity_json: Path | None = None,
     visual_json: Path | None = None,
     expr_count: int = 14,
+    grid: Any = (2, 2),
     auto_llm: bool = False,
     import_bundle: Path | None = None,
     lock_fields: list[str] | None = None,
@@ -2095,24 +2532,9 @@ def create_persona_bundle(
 
     if raw_bundle and isinstance(raw_bundle, dict):
         raw_prof = raw_bundle.get("character_profile") if isinstance(raw_bundle.get("character_profile"), dict) else raw_bundle
-        raw_exprs = raw_bundle.get("expressions")
-        if not raw_exprs and isinstance(raw_bundle.get("expression_plan"), dict):
-            raw_exprs = raw_bundle["expression_plan"].get("expressions")
-        if isinstance(raw_exprs, list) and len(raw_exprs) >= 2:
-            plan = sanitize_expression_plan(
-                raw_exprs,
-                char_id=cid,
-                name_zh=name_zh,
-                name_en=name_en,
-                style_summary=visual_identity.get("palette_and_style", ""),
-            )
-        else:
-            axis = _detect_energy_axis(user_facts)
-            plan = sanitize_expression_plan(
-                _offline_expression_specs(axis, expr_count),
-                char_id=cid, name_zh=name_zh, name_en=name_en,
-                style_summary=visual_identity.get("palette_and_style", ""),
-            )
+        if "expression_profile" not in raw_prof and isinstance(raw_bundle.get("expression_profile"), dict):
+            raw_prof = dict(raw_prof)
+            raw_prof["expression_profile"] = raw_bundle["expression_profile"]
         prof = sanitize_and_validate_profile(
             raw_prof,
             char_id=cid,
@@ -2127,6 +2549,33 @@ def create_persona_bundle(
             locked_fields=lock_fields,
             reference_dossiers=dossiers,
         )
+        raw_ep_plan = raw_bundle.get("expression_plan") if isinstance(raw_bundle.get("expression_plan"), dict) else {}
+        raw_exprs = raw_bundle.get("expressions")
+        if not raw_exprs:
+            raw_exprs = raw_ep_plan.get("expressions")
+        raw_composites = raw_bundle.get("composites") or raw_ep_plan.get("composites")
+        plan_grid = raw_ep_plan.get("grid") if (grid == (2, 2) and raw_ep_plan.get("grid")) else grid
+        if isinstance(raw_exprs, list) and len(raw_exprs) >= 1:
+            plan = sanitize_expression_plan(
+                raw_exprs,
+                char_id=cid,
+                name_zh=name_zh,
+                name_en=name_en,
+                style_summary=visual_identity.get("palette_and_style", ""),
+                grid=plan_grid,
+                expression_profile=prof.get("expression_profile"),
+                omitted_emotions=raw_bundle.get("omitted_emotions") or raw_ep_plan.get("omitted_emotions"),
+                composites=raw_composites if isinstance(raw_composites, list) else None,
+            )
+        else:
+            axis = _detect_energy_axis(user_facts)
+            plan = sanitize_expression_plan(
+                _offline_expression_specs(axis, expr_count),
+                char_id=cid, name_zh=name_zh, name_en=name_en,
+                style_summary=visual_identity.get("palette_and_style", ""),
+                grid=plan_grid,
+                expression_profile=prof.get("expression_profile"),
+            )
     else:
         scaf = build_offline_scaffold(
             char_id=cid,
@@ -2138,6 +2587,7 @@ def create_persona_bundle(
             visual_identity=visual_identity,
             visual_observations=visual_observations,
             expr_count=expr_count,
+            grid=grid,
         )
         prof = sanitize_and_validate_profile(
             scaf["character_profile"],
@@ -2249,7 +2699,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ref-research-json", default="", help="Optional verified 9-dimension reference research JSON")
     ap.add_argument("--identity-json", default="", help="Optional Stage -1 identity.json path")
     ap.add_argument("--visual-json", default="", help="Optional standalone visual identity JSON path")
-    ap.add_argument("--expr-count", type=int, default=14, help="Target expression count (4-24, default 14)")
+    ap.add_argument("--expr-count", type=str, default="14", help="Target expression count (1-40, or '0'/'auto' for character-driven free count; default 14)")
+    ap.add_argument("--grid", type=str, default="2x2", help="Contact sheet grid layout (e.g. 2x2, 3x2, 3x3, 4x2, 4x4, or single/1x1; default 2x2)")
     ap.add_argument("--out-dir", default="")
     ap.add_argument("--auto-llm", "--auto-deepseek", dest="auto_llm", action="store_true")
     ap.add_argument("--import-json", default="", help="Import a JSON drafted by an Agent or web LLM")
@@ -2281,7 +2732,8 @@ def main(argv: list[str] | None = None) -> int:
             ref_research_json=Path(args.ref_research_json) if args.ref_research_json else None,
             identity_json=Path(args.identity_json) if args.identity_json else None,
             visual_json=Path(args.visual_json) if args.visual_json else None,
-            expr_count=args.expr_count,
+            expr_count=parse_expr_count(args.expr_count, default=14),
+            grid=parse_grid_spec(args.grid),
             auto_llm=args.auto_llm,
             import_bundle=Path(args.import_json) if args.import_json else None,
             lock_fields=_split_list(args.lock),

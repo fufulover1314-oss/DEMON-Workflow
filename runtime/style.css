@@ -162,7 +162,7 @@ select, input, .btn {
 .chat-form { display: flex; gap: 6px; }
 .chat-form input { flex: 1; }
 
-.expr-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.expr-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; max-height: 220px; overflow-y: auto; padding-right: 2px; }
 .expr-btn { padding: 5px 4px; font-size: 11px; text-align: center; }
 
 .mouth-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }

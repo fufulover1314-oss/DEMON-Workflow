@@ -112,6 +112,38 @@
     "poke": { "emotion": "angry", "preferred_expression": "light_pout", "sample_lines": [] },
     "idle_long": { "emotion": "sleepy", "preferred_expression": "sleepy_drift", "sample_lines": [] }
   },
+  "expression_profile": {
+    "emotional_distribution": {
+      "calm_daily": 0.4,
+      "dominant_mood": 0.3,
+      "subtle_shift": 0.2,
+      "rare_peak": 0.1
+    },
+    "expression_style_map": {
+      "when_angry": "描述本角色生气时的独特外显方式（如鼓腮 / 沉默 / 冷笑 / 异常礼貌）",
+      "when_happy": "描述本角色开心时的独特外显方式",
+      "when_sad": "描述本角色难过时的独特外显方式",
+      "when_shy": "描述本角色害羞时的独特外显方式",
+      "when_surprised": "描述本角色惊讶时的独特外显方式",
+      "when_affectionate": "描述本角色表达好感时的独特外显方式",
+      "when_tired": "描述本角色疲惫时的独特外显方式",
+      "when_confused": "描述本角色困惑时的独特外显方式"
+    },
+    "omitted_emotions": [
+      "刻意不硬凑进表情表的情绪及原因（例如：夸张大哭：性格克制）"
+    ],
+    "reaction_speed": {
+      "preset": "measured",
+      "param_blend_rate": 8.5,
+      "overlay_fade_in_s": 0.154,
+      "overlay_fade_out_s": 0.22,
+      "head_stiffness_scale": 1.0,
+      "head_damping_scale": 1.0,
+      "return_to_base_delay_s": 1.2
+    },
+    "micro_habits": [],
+    "behavioral_notes": "按角色真实情绪分布与克制原则填写，严禁机械套用固定槽位。"
+  },
   "expression_catalog": {
     "plan_file": "expression_plan.json",
     "semantic_decoupled": true

@@ -352,8 +352,10 @@ def cmd_gen_stage0_kit(args: argparse.Namespace) -> int:
         cmd.extend(["--voice-hints", args.voice_hints])
     if getattr(args, "identity_json", ""):
         cmd.extend(["--identity-json", str(args.identity_json)])
-    if getattr(args, "expr_count", 14) != 14:
+    if str(getattr(args, "expr_count", "14")) != "14":
         cmd.extend(["--expr-count", str(args.expr_count)])
+    if str(getattr(args, "grid", "2x2")) != "2x2":
+        cmd.extend(["--grid", str(args.grid)])
     if getattr(args, "lock", ""):
         cmd.extend(["--lock", args.lock])
     if getattr(args, "import_json", ""):
@@ -368,7 +370,7 @@ def cmd_gen_stage0_kit(args: argparse.Namespace) -> int:
 
 
 def cmd_create_persona(args: argparse.Namespace) -> int:
-    from persona_architect import _split_list, create_persona_bundle
+    from persona_architect import _split_list, create_persona_bundle, parse_expr_count, parse_grid_spec
     from stage0_prompt_kit import install_character_profile, render_image_prompts_from_plan
 
     repo_root = TOOLS_DIR.parent
@@ -395,7 +397,8 @@ def cmd_create_persona(args: argparse.Namespace) -> int:
             ref_research_json=Path(args.ref_research_json) if args.ref_research_json else None,
             identity_json=Path(args.identity_json) if args.identity_json else None,
             visual_json=Path(args.visual_json) if args.visual_json else None,
-            expr_count=args.expr_count,
+            expr_count=parse_expr_count(args.expr_count, default=14),
+            grid=parse_grid_spec(getattr(args, "grid", "2x2")),
             auto_llm=bool(args.auto_llm),
             import_bundle=Path(args.import_json) if args.import_json else None,
             lock_fields=_split_list(args.lock),
@@ -862,7 +865,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--user-hints", default="")
     p.add_argument("--voice-hints", default="")
     p.add_argument("--identity-json", default="")
-    p.add_argument("--expr-count", type=int, default=14)
+    p.add_argument("--expr-count", type=str, default="14", help="Target expression count (1-40, or '0'/'auto')")
+    p.add_argument("--grid", type=str, default="2x2", help="Contact sheet grid (e.g. 2x2, 3x2, 3x3, or single)")
     p.add_argument("--lock", default="")
     p.add_argument("--import-json", default="")
     p.add_argument("--plan", default="")
@@ -890,7 +894,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ref-research-json", default="")
     p.add_argument("--identity-json", default="")
     p.add_argument("--visual-json", default="")
-    p.add_argument("--expr-count", type=int, default=14)
+    p.add_argument("--expr-count", type=str, default="14", help="Target expression count (1-40, or '0'/'auto')")
+    p.add_argument("--grid", type=str, default="2x2", help="Contact sheet grid (e.g. 2x2, 3x2, 3x3, or single)")
     p.add_argument("--out-dir", default="")
     p.add_argument("--auto-llm", "--auto-deepseek", dest="auto_llm", action="store_true")
     p.add_argument("--import-json", default="")

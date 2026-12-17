@@ -130,6 +130,15 @@ class V2WebGL2CompanionApp {
     this.spAngX = new Spring(48, 9.2);
     this.spAngY = new Spring(48, 9.2);
     this.spAngZ = new Spring(42, 8.2);
+    this.reactionProfile = {
+      preset: "measured",
+      param_blend_rate: 8.5,
+      overlay_fade_in_s: 0.154,
+      overlay_fade_out_s: 0.22,
+      head_stiffness_scale: 1.0,
+      head_damping_scale: 1.0,
+      return_to_base_delay_s: 1.2,
+    };
     this.spBodyX = new Spring(32, 8.5);
     this.spBodyZ = new Spring(28, 7.8);
     this.spGazeX = new Spring(95, 13.5);
@@ -282,6 +291,7 @@ class V2WebGL2CompanionApp {
     this.exprRig = rig;
     this.exprPresets = rig?.presets || DEFAULT_EXPRESSION_PRESETS;
     this.applyIdleProfile(prof?.idle_and_proactivity || null);
+    this.applyReactionProfile(prof?.expression_profile?.reaction_speed || rig?.reaction_speed || null);
 
     // Configure offscreen faceCanvas to exact character FACE_RECT
     const fr = man.face_rect;
@@ -429,6 +439,40 @@ class V2WebGL2CompanionApp {
       proactive_enabled: Boolean(cfg.proactive_enabled),
       proactive_interval_s: clamp(Number(cfg.proactive_interval_s ?? 120) || 120, 45, 900),
     };
+  }
+
+  applyReactionProfile(cfg) {
+    const base = {
+      preset: "measured",
+      param_blend_rate: 8.5,
+      overlay_fade_in_s: 0.154,
+      overlay_fade_out_s: 0.22,
+      head_stiffness_scale: 1.0,
+      head_damping_scale: 1.0,
+      return_to_base_delay_s: 1.2,
+    };
+    if (!cfg || typeof cfg !== "object") {
+      this.reactionProfile = { ...base };
+    } else {
+      this.reactionProfile = {
+        preset: String(cfg.preset || "measured"),
+        param_blend_rate: clamp(Number(cfg.param_blend_rate ?? base.param_blend_rate) || base.param_blend_rate, 1.5, 24.0),
+        overlay_fade_in_s: clamp(Number(cfg.overlay_fade_in_s ?? base.overlay_fade_in_s) || base.overlay_fade_in_s, 0.05, 1.0),
+        overlay_fade_out_s: clamp(Number(cfg.overlay_fade_out_s ?? base.overlay_fade_out_s) || base.overlay_fade_out_s, 0.05, 1.2),
+        head_stiffness_scale: clamp(Number(cfg.head_stiffness_scale ?? 1.0) || 1.0, 0.45, 1.8),
+        head_damping_scale: clamp(Number(cfg.head_damping_scale ?? 1.0) || 1.0, 0.65, 1.7),
+        return_to_base_delay_s: clamp(Number(cfg.return_to_base_delay_s ?? base.return_to_base_delay_s) || base.return_to_base_delay_s, 0.3, 12.0),
+      };
+    }
+    // Scale head springs relative to the V2.5 baseline (48/9.2 for X/Y, 42/8.2 for Z)
+    const ks = this.reactionProfile.head_stiffness_scale;
+    const ds = this.reactionProfile.head_damping_scale;
+    this.spAngX.stiffness = 48 * ks;
+    this.spAngX.damping = 9.2 * ds;
+    this.spAngY.stiffness = 48 * ks;
+    this.spAngY.damping = 9.2 * ds;
+    this.spAngZ.stiffness = 42 * ks;
+    this.spAngZ.damping = 8.2 * ds;
   }
 
   async refreshVoiceCandidates() {
@@ -738,7 +782,12 @@ class V2WebGL2CompanionApp {
       const tone = this.activeSpeechTone || targetP?.speechTone || "neutral";
       const pick = (k, fb = "mouth_open_soft") => (this.mouthImages[k] ? k : fb);
       let chain;
-      if (tone === "cry") {
+      const customChain = Array.isArray(targetP?.viseme_chain)
+        ? targetP.viseme_chain.filter((k) => Boolean(this.mouthImages[k]))
+        : [];
+      if (customChain.length >= 2) {
+        chain = customChain;
+      } else if (tone === "cry") {
         chain = [pick("mouth_pout", "mouth_closed"), "mouth_parted", "mouth_open_soft", pick("mouth_open_cry", "mouth_open_shout")];
       } else if (tone === "happy") {
         chain = ["mouth_smile", "mouth_parted", round > 0.56 ? "mouth_small_o" : "mouth_open_soft", openY > 0.82 ? "mouth_open_happy" : "mouth_open_soft"];
@@ -747,9 +796,10 @@ class V2WebGL2CompanionApp {
       } else {
         chain = ["mouth_closed", "mouth_parted", round > 0.48 ? "mouth_small_o" : "mouth_open_soft", wide > 0.56 ? "mouth_open_happy" : "mouth_open_soft"];
       }
-      const pos = clamp(openY * 3.0, 0, 2.999);
+      const maxIdx = Math.max(1, chain.length - 1);
+      const pos = clamp(openY * maxIdx, 0, maxIdx - 0.001);
       const i0 = Math.floor(pos);
-      const i1 = Math.min(3, i0 + 1);
+      const i1 = Math.min(maxIdx, i0 + 1);
       const frac = smoothstep(0.0, 1.0, pos - i0);
       const vowelSx = lerp(0.93, 1.09, wide) * lerp(1.0, 0.90, round);
       const baseSy = 0.94 + openY * 0.14;
@@ -1203,18 +1253,25 @@ class V2WebGL2CompanionApp {
     const activePresetKey = this.tempPreset || this.basePreset;
     const defKey = this.getDefaultPresetKey();
     const targetP = this.exprPresets[activePresetKey] || this.exprPresets[defKey];
-    const blendRate = Math.min(1, dt * 8.5);
+    const rp = this.reactionProfile || { param_blend_rate: 8.5, overlay_fade_in_s: 0.154, overlay_fade_out_s: 0.22 };
+    const pRate = clamp(Number(targetP?.transition?.blend_rate ?? rp.param_blend_rate) || rp.param_blend_rate, 1.5, 24.0);
+    const blendRate = Math.min(1, dt * pRate);
     for (const k of EXPR_KEYS) {
       this.expr[k] = lerp(this.expr[k] ?? 0, targetP[k] ?? 0, blendRate);
     }
 
-    // Smooth 60 FPS crossfade between authentic studio expression overlays
+    // Smooth 60 FPS crossfade between authentic studio expression overlays (speed scaled by reactionProfile / transition)
     if (activePresetKey !== this.overlayCurKey) {
       this.overlayPrevKey = this.overlayCurKey;
       this.overlayCurKey = activePresetKey;
       this.overlayBlend = 0.0;
     }
-    this.overlayBlend = Math.min(1.0, this.overlayBlend + dt * 6.5);
+    const returningToBase = activePresetKey === defKey && !targetP?.overlay;
+    const prevP = this.overlayPrevKey ? this.exprPresets[this.overlayPrevKey] : null;
+    const fadeS = returningToBase
+      ? clamp(Number(prevP?.transition?.overlay_fade_out_s ?? rp.overlay_fade_out_s) || rp.overlay_fade_out_s, 0.05, 1.2)
+      : clamp(Number(targetP?.transition?.overlay_fade_in_s ?? rp.overlay_fade_in_s) || rp.overlay_fade_in_s, 0.05, 1.0);
+    this.overlayBlend = Math.min(1.0, this.overlayBlend + dt / fadeS);
 
     // Idle mouth crossfade (auto-switches to headrub cozy mouth while rubbing head!)
     const rubKey = this.exprRig?.headrub_preset || null;
@@ -1606,6 +1663,7 @@ class V2WebGL2CompanionApp {
     const sel = document.getElementById("sel-voice");
     if (sel && st.voiceMode && [...sel.options].some(o => o.value === st.voiceMode)) sel.value = st.voiceMode;
     if (st.idleConfig) this.applyIdleProfile(st.idleConfig);
+    if (st.reactionSpeed && Object.keys(st.reactionSpeed).length) this.applyReactionProfile(st.reactionSpeed);
   }
 
   handleAiMemory(mem) {
@@ -1671,6 +1729,7 @@ class V2WebGL2CompanionApp {
       titleEl.textContent = this.exprRig?.ui_title || `${count} 套连续微表情（12切片弯眉 + 眼睑）`;
     }
     const grid = document.getElementById("expr-grid");
+    grid.style.gridTemplateColumns = count <= 6 ? "repeat(3, 1fr)" : "repeat(4, 1fr)";
     grid.innerHTML = "";
     for (const [k, p] of Object.entries(this.exprPresets)) {
       const b = document.createElement("button");

@@ -851,6 +851,36 @@ def build_character_system_prompt(char_id: str, profile: dict, expr_rig: dict | 
     if sample_lines:
         lore_lines.append("情境反应与语气参考：\n" + "\n".join(sample_lines))
 
+    # Inject anti-template `expression_profile` (same-emotion habits, omitted emotions, reaction speed)
+    ep = profile.get("expression_profile") if isinstance(profile.get("expression_profile"), dict) else {}
+    if not ep and isinstance(expr_rig, dict):
+        ep = {
+            "expression_style_map": expr_rig.get("expression_style_map"),
+            "omitted_emotions": expr_rig.get("omitted_emotions"),
+            "reaction_speed": expr_rig.get("reaction_speed"),
+        }
+    if isinstance(ep, dict):
+        smap = ep.get("expression_style_map") if isinstance(ep.get("expression_style_map"), dict) else {}
+        if smap:
+            sm_lines = [f"  - {k}: {v}" for k, v in smap.items() if str(v or "").strip()]
+            if sm_lines:
+                lore_lines.append("本角色专属情绪外显习惯（同一种情绪请严格按此方式表现，勿套通用模板）：\n" + "\n".join(sm_lines))
+        dist = ep.get("emotional_distribution") if isinstance(ep.get("emotional_distribution"), dict) else {}
+        if dist:
+            lore_lines.append("情绪分布重心：" + "，".join(f"{k}={v}" for k, v in dist.items()))
+        omitted = ep.get("omitted_emotions") if isinstance(ep.get("omitted_emotions"), list) else []
+        if omitted:
+            lore_lines.append("刻意省略的情绪（严禁强行表演）：" + "；".join(str(x) for x in omitted if str(x).strip()))
+        rs = ep.get("reaction_speed") if isinstance(ep.get("reaction_speed"), dict) else {}
+        if rs.get("preset"):
+            lore_lines.append(f"反应速度与情绪节拍档位：{rs['preset']}")
+        mhabits = ep.get("micro_habits") if isinstance(ep.get("micro_habits"), list) else []
+        if mhabits:
+            lore_lines.append("细微行为习惯：" + "；".join(str(x) for x in mhabits if str(x).strip()))
+        bnotes = str(ep.get("behavioral_notes") or "").strip()
+        if bnotes:
+            lore_lines.append(f"情绪克制原则：{bnotes}")
+
     lore_block = "\n".join(lore_lines)
 
     presets = (expr_rig or {}).get("presets", {})
@@ -882,6 +912,7 @@ def build_character_system_prompt(char_id: str, profile: dict, expr_rig: dict | 
   "reply_ja": "将 reply 翻译为自然贴合角色语气的简短日语（供 VOICEVOX 朗读）",
   "action": "主表情 ID（必须从以下精确 ID 中选一个：{', '.join(expr_ids)}）",
   "mood": "neutral | shy | angry | sad 四选一",
+  "emotion_intent": "可选：更细粒度的自由中文情绪意图（如 礼貌发冷 / 沉默回避 / 暗自得意 / 鼓腮抗议）",
   "beats": [
     {{"text": "本段台词（可按语气转折拆为 1-3 段，拼接后应与 reply 一致）", "action": "本段对应的精确表情 ID", "tone": "neutral | happy | soft | angry | flustered | cry"}}
   ],
@@ -1013,6 +1044,10 @@ class StandaloneCharacterBrain:
             mood = self.current_mood
         cmeta = self.profile.get("creation_meta") if isinstance(self.profile.get("creation_meta"), dict) else {}
         idle_cfg = self.profile.get("idle_and_proactivity") if isinstance(self.profile.get("idle_and_proactivity"), dict) else {}
+        ep_cfg = self.profile.get("expression_profile") if isinstance(self.profile.get("expression_profile"), dict) else {}
+        rs_cfg = ep_cfg.get("reaction_speed") if isinstance(ep_cfg.get("reaction_speed"), dict) else {}
+        if not rs_cfg and isinstance(self.expr_rig, dict) and isinstance(self.expr_rig.get("reaction_speed"), dict):
+            rs_cfg = self.expr_rig["reaction_speed"]
         return {
             "status": "ok",
             "provider": self.provider,
@@ -1032,6 +1067,8 @@ class StandaloneCharacterBrain:
             "profile_status": self.profile_status,
             "creation_mode": cmeta.get("mode", "legacy"),
             "idle_config": idle_cfg,
+            "reaction_speed": rs_cfg,
+            "expression_profile": ep_cfg,
             "expression_count": len(self.allowed_list),
         }
 
@@ -1177,10 +1214,19 @@ class StandaloneCharacterBrain:
             beats = [{"text": reply, "action": act, "tone": "neutral"}]
         elif not obj.get("action") and beats:
             act = beats[0]["action"]
-        return {"reply": reply, "reply_ja": reply_ja, "action": act, "mood": mood, "beats": beats, "memory_to_save": mem_save}
+        emotion_intent = str(obj.get("emotion_intent") or "").strip()[:60]
+        return {"reply": reply, "reply_ja": reply_ja, "action": act, "mood": mood, "emotion_intent": emotion_intent, "beats": beats, "memory_to_save": mem_save}
+
+    def _get_reaction_speed(self) -> dict:
+        ep = self.profile.get("expression_profile") if isinstance(self.profile.get("expression_profile"), dict) else {}
+        rs = ep.get("reaction_speed") if isinstance(ep.get("reaction_speed"), dict) else {}
+        if not rs and isinstance(self.expr_rig, dict) and isinstance(self.expr_rig.get("reaction_speed"), dict):
+            rs = self.expr_rig["reaction_speed"]
+        return rs if isinstance(rs, dict) else {}
 
     def _build_timed_choreography(self, parsed: dict, audio_duration_s: float) -> dict:
         presets = (self.expr_rig or {}).get("presets") or {}
+        rs_cfg = self._get_reaction_speed()
         act = self._resolve_action(parsed.get("action"))
         mood = str(parsed.get("mood") or "neutral")
         reply = str(parsed.get("reply") or "")
@@ -1197,11 +1243,12 @@ class StandaloneCharacterBrain:
             pinfo = presets.get(bact) if isinstance(presets.get(bact), dict) else {}
             pmot = pinfo.get("motion") if isinstance(pinfo.get("motion"), dict) else {}
             pvs = pinfo.get("voice_style") if isinstance(pinfo.get("voice_style"), dict) else {}
+            ptr = pinfo.get("transition") if isinstance(pinfo.get("transition"), dict) else {}
             dur = (total_speech_s - cursor) if idx == len(raw_beats) - 1 else max(0.45, total_speech_s * (w / w_sum))
             dur = max(0.35, round(dur, 3))
             start_s = round(cursor, 3)
             end_s = round(min(total_speech_s, cursor + dur), 3) if idx < len(raw_beats) - 1 else round(total_speech_s, 3)
-            timed_beats.append({
+            beat_obj = {
                 "index": idx,
                 "text": str(b.get("text", "")),
                 "expression": bact,
@@ -1214,13 +1261,29 @@ class StandaloneCharacterBrain:
                 "impulse_rot": float(pmot.get("impulse_rot", 0.12 if mood == "shy" else (-0.08 if idx == 0 else 0.0))),
                 "impulse_bounce": float(pmot.get("impulse_bounce", 45.0 if idx == 0 else 20.0)),
                 "particles": pmot.get("particles") if "particles" in pmot else ("headrub" if idx == 0 and mood in ("shy",) else None),
-            })
+            }
+            if ptr:
+                beat_obj["transition"] = dict(ptr)
+            timed_beats.append(beat_obj)
             cursor = end_s
 
         first = timed_beats[0]
-        return {
+        last_preset = presets.get(timed_beats[-1]["expression"]) if isinstance(presets.get(timed_beats[-1]["expression"]), dict) else {}
+        last_tr = last_preset.get("transition") if isinstance(last_preset.get("transition"), dict) else {}
+        if "return_to_base_delay_s" in rs_cfg or "hold_s" in last_tr:
+            try:
+                tail_hold = float(last_tr["hold_s"]) if "hold_s" in last_tr else float(rs_cfg["return_to_base_delay_s"])
+            except (TypeError, ValueError):
+                tail_hold = 1.2
+            tail_hold = max(0.3, min(12.0, tail_hold))
+            total_duration_s = round(max(2.0, total_speech_s + tail_hold), 3)
+        else:
+            # Legacy V2.5 baseline hold duration when no reaction_speed or transition is configured
+            total_duration_s = round(max(4.5, total_speech_s + 1.0), 3)
+
+        out = {
             "expression": first["expression"],
-            "duration_s": round(max(4.5, total_speech_s + 1.0), 3),
+            "duration_s": total_duration_s,
             "speech_duration_s": round(total_speech_s, 3),
             "audio_synced": audio_synced,
             "particles": first["particles"],
@@ -1228,6 +1291,11 @@ class StandaloneCharacterBrain:
             "impulse_bounce": first["impulse_bounce"],
             "beats": timed_beats,
         }
+        if parsed.get("emotion_intent"):
+            out["emotion_intent"] = str(parsed["emotion_intent"])
+        if rs_cfg:
+            out["reaction_speed"] = dict(rs_cfg)
+        return out
 
     def _synth_edge_tts(self, text: str, *, rate_delta: str = "+0%", pitch_delta: str = "+0Hz") -> tuple[str, float]:
         if edge_tts is None or not text.strip():
