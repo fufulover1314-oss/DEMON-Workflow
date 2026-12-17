@@ -832,9 +832,17 @@ def compile_v2_character(
             prof_txt = cand_profile.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
             dst_profile.write_text(prof_txt, encoding="utf-8", newline="\n")
             print(f"[v2_compiler] AUTO-BOUND Stage-0 profile -> {dst_profile}", flush=True)
+    dst_voice = out_root / "voice_config.json"
     if voice_json and voice_json.is_file():
         voice_txt = voice_json.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
-        (out_root / "voice_config.json").write_text(voice_txt, encoding="utf-8", newline="\n")
+        dst_voice.write_text(voice_txt, encoding="utf-8", newline="\n")
+    elif not dst_voice.is_file():
+        repo_root = Path(__file__).resolve().parent.parent
+        cand_voice = repo_root / "work" / char_id / "stage0_kit" / "voice_config.json"
+        if cand_voice.is_file() and out_root.resolve().parent == (repo_root / "runtime" / "characters").resolve():
+            voice_txt = cand_voice.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+            dst_voice.write_text(voice_txt, encoding="utf-8", newline="\n")
+            print(f"[v2_compiler] AUTO-BOUND Stage-0 voice_config -> {dst_voice}", flush=True)
 
     man_path = out_root / "assets" / "rig_manifest.json"
     man_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")

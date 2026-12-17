@@ -247,6 +247,148 @@ def install_character_profile(
     }
 
 
+def render_image_prompt_files(
+    char_id: str,
+    name_zh: str,
+    name_en: str,
+    out_dir: Path,
+    *,
+    anchor_display: str,
+    batches: list[tuple[str, list[tuple[str, str, str, str]], str]],
+    expr_items: list[tuple[str, str, str, str]],
+    plan_hint: str = "",
+) -> tuple[Path, Path]:
+    """Write copy-paste Doubao/Jimeng (ZH) and Gemini/ChatGPT (EN) 2x2 + single-image prompt packs."""
+    plan_flag = f" --plan {plan_hint}" if plan_hint else ""
+    sample_id = expr_items[0][0] if expr_items else "expr_01"
+    last_id = expr_items[-1][0] if expr_items else "expr_12"
+    n_expr = len(expr_items)
+    n_batches = len(batches)
+
+    zh_lines = [
+        f"# Step 2A：国内零翻墙生图提示词 — 豆包（Doubao）/ 即梦（Jimeng）专用（角色：{name_zh}）",
+        "",
+        "> **零翻墙推荐用法**：",
+        f"> 1. 打开 **豆包网页版/App** 或 **即梦 AI**，选择「图片生成 / 参考图编辑」，上传本机生成的纯白底正脸锚点图：`{anchor_display}`。",
+        f"> 2. 画幅选择 **`1:1`（正方形）**，优先尝试下方 **【四宫格高效版】**（共 {n_batches} 批、覆盖 {n_expr} 套角色专属表情）；如果四宫格头型不够稳定，直接改用下方 **【单张高稳版】** 一张一张生成并命名为 `{sample_id}.png` 等——对齐脚本**同时支持四宫格与单张语义 ID 模式，支持 `.png / .jpg / .webp`，自动免疫角落水印与微弱网格线**！",
+        f"> 3. 将下载的图片放入目录：`./work/{char_id}/stage0_expressions/`，再运行一条命令自动对齐编译：",
+        "> ```bash",
+        f"> python tools/demon_workflow.py patch-expressions --char {char_id} --stage0-dir ./work/{char_id}/stage0_expressions{plan_flag}",
+        "> ```",
+        "",
+        "---",
+        "",
+        f"## 方式一：2×2 四宫格高效版（保存为 `batch1_raw.png` ~ `batch{max(1, n_batches)}_raw.png`，亦支持 `.jpg` / `.webp`）",
+        "",
+    ]
+    for bname, slots, title in batches:
+        pos_names = ["左上格", "右上格", "左下格", "右下格"]
+        zh_lines.append(f"### {title} → 保存为 `{bname}.png`（或 `.jpg` / `.webp`）")
+        zh_lines.append("```text")
+        zh_lines.append(f"严格基于上传的「{name_zh}」参考正脸图进行局部表情编辑，输出一张 1:1 正方形 2×2 四宫格动漫原画表情图（纯白背景 #FFFFFF，严禁画网格分割线、严禁任何文字标签、严禁水印和卡通蓝色水滴汗珠 Emoji）。")
+        zh_lines.append("")
+        zh_lines.append("【绝对一致性锁定规则】")
+        zh_lines.append("四格中的人物必须 100% 保持与参考图完全相同的正脸机位、头部大小、头型、发色、刘海轮廓、耳朵/发饰、衣领、肤色和原画线稿风格；只允许修改眉毛、眼睛、嘴巴以及贴合画风的腮红/泪光/额头阴影，禁止添加手部或改变姿势！")
+        zh_lines.append("")
+        for pnm, (cid, lbl, zhp, _) in zip(pos_names, slots):
+            zh_lines.append(f"- {pnm}（{cid} · {lbl}）：{zhp}。")
+        for unused_pos in pos_names[len(slots):]:
+            zh_lines.append(f"- {unused_pos}（备用空位）：保留纯白背景 #FFFFFF（本格不会被编译）。")
+        zh_lines.append("```")
+        zh_lines.append("")
+
+    zh_lines.extend([
+        "---",
+        "",
+        f"## 方式二：单张高稳版（豆包/即梦单图一致性最高！保存为 `{sample_id}.png` ~ `{last_id}.png` 或 `.jpg` / `.webp`）",
+        "",
+        "> 提示：无需一次做完全部表情！先生成任意几张最常用的（如 4 张），直接运行 `patch-expressions` 即可生效；也支持用单张图覆盖替换四宫格里不满意的某一格！",
+        "",
+    ])
+    for cid, lbl, zhp, _ in expr_items:
+        zh_lines.append(f"- **`{cid}.png`（{lbl}）**：")
+        zh_lines.append(f"  `严格保持上传参考图「{name_zh}」的头部位置、大小、发型、耳朵、发饰、衣领、肤色、纯白背景和原画线稿完全不变，不要添加文字、边框或手部，仅将面部表情修改为【{lbl}】：{zhp}。`")
+    p2 = out_dir / "02_DOUBAO_IMAGE_PROMPTS_ZH.md"
+    p2.write_text("\n".join(zh_lines) + "\n", encoding="utf-8", newline="\n")
+
+    en_lines = [
+        f"# Step 2B: Global Web-Only Prompts — Gemini Web (Nano Banana / Task) & ChatGPT ({name_en})",
+        "",
+        f"> Upload `{anchor_display}` in **Gemini Web** or **ChatGPT**, choose **1:1 square output**, and paste any batch below (or use Single-Image mode `<expr_id>.png`). Save outputs into `./work/{char_id}/stage0_expressions/` (`.png`, `.jpg`, or `.webp` all accepted) and run:",
+        "> ```bash",
+        f"> python tools/demon_workflow.py patch-expressions --char {char_id} --stage0-dir ./work/{char_id}/stage0_expressions{plan_flag}",
+        "> ```",
+        "",
+    ]
+    for bname, slots, title in batches:
+        pos_en = ["Top-Left", "Top-Right", "Bottom-Left", "Bottom-Right"]
+        en_lines.append(f"### {title} -> save as `{bname}.png` (or `.jpg` / `.webp`)")
+        en_lines.append("```text")
+        en_lines.append(f"Edit the uploaded reference portrait of {name_en} into a clean 1:1 square 2x2 grid of 4 authentic anime facial expression variations on a pure white #FFFFFF background (NO grid divider lines, NO text labels, NO watermarks, NO hands, NO cartoon blue sweat-drop emojis).")
+        en_lines.append("")
+        en_lines.append("CRITICAL CONSISTENCY RULES:")
+        en_lines.append("- Every quadrant MUST keep the EXACT same camera framing, head position, head scale, hair silhouette, ears, accessories, collar, skin tone, and crisp anime line art as the uploaded reference portrait.")
+        en_lines.append("- ONLY modify eyebrows, eyes, mouth, and authentic anime blush/tears/forehead shadow.")
+        en_lines.append("")
+        for pnm, (cid, lbl, _, enp) in zip(pos_en, slots):
+            en_lines.append(f"- {pnm} ({cid} · {lbl}): {enp}.")
+        for unused_pos in pos_en[len(slots):]:
+            en_lines.append(f"- {unused_pos} (unused slot): keep plain pure white #FFFFFF background.")
+        en_lines.append("```")
+        en_lines.append("")
+
+    en_lines.append(f"## Single-Image Override Mode (save as `{sample_id}.png` .. `{last_id}.png` or `.jpg` / `.webp`)")
+    en_lines.append("")
+    for cid, lbl, _, enp in expr_items:
+        en_lines.append(f"- **`{cid}.png` ({lbl})**: `Edit the uploaded reference portrait of {name_en} keeping exact head framing, hair, ears, accessories, collar, skin tone, pure white background, and anime line art identical (no text, no hands, no emoji icons); ONLY change facial expression to: {enp}.`")
+    p3 = out_dir / "03_GEMINI_GPT_IMAGE_PROMPTS_EN.md"
+    p3.write_text("\n".join(en_lines) + "\n", encoding="utf-8", newline="\n")
+    return p2, p3
+
+
+def render_image_prompts_from_plan(plan: dict, out_dir: Path, *, anchor_hint: str = "", plan_hint: str = "") -> tuple[Path, Path]:
+    """Render ZH & EN 2x2 + single-image prompt packs directly from a V3 `expression_plan.json`."""
+    char_id = str(plan.get("character_id", "my_char"))
+    disp = plan.get("display_name") or {}
+    name_zh = str(disp.get("zh") or char_id)
+    name_en = str(disp.get("en") or char_id)
+    anchor_display = anchor_hint or f"runtime/characters/{char_id}/stage0/face_anchor_512.png"
+
+    by_id: dict[str, tuple[str, str, str, str]] = {}
+    ordered_items: list[tuple[str, str, str, str]] = []
+    for it in (plan.get("expressions") or []):
+        if it.get("mode") == "base_live":
+            continue
+        eid = str(it.get("id", ""))
+        lbl = str(it.get("label", eid))
+        vf = it.get("visual_features") if isinstance(it.get("visual_features"), dict) else {}
+        zhp = str(vf.get("zh") or it.get("desc") or lbl)
+        enp = str(vf.get("en") or zhp)
+        tup = (eid, lbl, zhp, enp)
+        by_id[eid] = tup
+        ordered_items.append(tup)
+
+    batches: list[tuple[str, list[tuple[str, str, str, str]], str]] = []
+    for idx, b in enumerate(plan.get("batches") or [], start=1):
+        bname = str(b.get("name") or f"batch{idx}_raw")
+        slots = [by_id[sid] for sid in (b.get("slots") or []) if sid in by_id]
+        if slots:
+            ids_str = " / ".join(s[0] for s in slots)
+            batches.append((bname, slots, f"第 {idx} 批（{ids_str}）"))
+    if not batches and ordered_items:
+        for idx in range(0, len(ordered_items), 4):
+            chunk = ordered_items[idx : idx + 4]
+            batches.append((f"batch{idx // 4 + 1}_raw", chunk, f"第 {idx // 4 + 1} 批"))
+
+    return render_image_prompt_files(
+        char_id, name_zh, name_en, out_dir,
+        anchor_display=anchor_display,
+        batches=batches,
+        expr_items=ordered_items,
+        plan_hint=plan_hint or f"./work/{char_id}/stage0_kit/expression_plan.json",
+    )
+
+
 def generate_stage0_kit(
     char_id: str,
     name_zh: str,
@@ -259,10 +401,106 @@ def generate_stage0_kit(
     install_to_runtime: bool = True,
     runtime_chars_dir: Path | None = None,
     create_runtime_dir: bool = False,
+    mode: str = "auto",
+    user_hints: str | dict | None = None,
+    voice_hints: str | None = None,
+    identity_json: Path | None = None,
+    expr_count: int = 14,
+    lock_fields: list[str] | None = None,
+    import_bundle: Path | None = None,
+    expression_plan_path: Path | None = None,
+    ref_chars: list[str] | str | None = None,
+    ref_research_json: Path | None = None,
 ) -> dict:
-    """Generate complete DeepSeek + Doubao/Jimeng + Gemini Web/ChatGPT Stage-0 prompt kit."""
+    """
+    Generate complete DeepSeek + Doubao/Jimeng + Gemini Web/ChatGPT Stage-0 prompt kit.
+    Supports V3 Stage 0 modes (`canon`, `assisted`, `autonomous`, or `auto`) and decoupled
+    `expression_plan.json` while remaining 100% backward compatible with legacy V2.5 callers.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     anchor_display = anchor_hint or f"runtime/characters/{char_id}/stage0/face_anchor_512.png"
+
+    tools_dir = Path(__file__).resolve().parent
+    if str(tools_dir) not in sys.path:
+        sys.path.insert(0, str(tools_dir))
+    import persona_architect as pa
+
+    parsed_hints = pa.parse_user_hints(user_hints, voice_hints, ref_chars=ref_chars)
+    mode_info = pa.detect_stage0_mode(source_work, user_hints=parsed_hints, requested_mode=mode)
+    use_v3_architect = bool(
+        mode_info["is_original"]
+        or mode_info["mode_overridden"]
+        or import_bundle is not None
+        or identity_json is not None
+        or ref_research_json is not None
+        or lock_fields
+        or any(parsed_hints.values())
+    )
+
+    if use_v3_architect and expression_plan_path is None:
+        bundle_res = pa.create_persona_bundle(
+            char_id=char_id,
+            name_zh=name_zh,
+            name_en=name_en,
+            out_dir=out_dir,
+            source_work=source_work,
+            mode=mode,
+            user_hints=parsed_hints,
+            ref_research_json=ref_research_json,
+            identity_json=identity_json,
+            expr_count=expr_count,
+            auto_llm=auto_deepseek,
+            import_bundle=import_bundle,
+            lock_fields=lock_fields,
+        )
+        plan_p = Path(bundle_res["expression_plan"])
+        plan = json.loads(plan_p.read_text(encoding="utf-8"))
+        p2, p3 = render_image_prompts_from_plan(plan, out_dir, anchor_hint=anchor_display)
+        # Keep familiar 01_DEEPSEEK filename alongside 00_STAGE0_V3_LLM_PROMPT.md
+        p1 = out_dir / "01_DEEPSEEK_CHARACTER_RESEARCH_PROMPT.md"
+        p1.write_text(Path(bundle_res["prompt_markdown"]).read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+
+        prof_path = Path(bundle_res["character_profile"])
+        install_result: dict | None = None
+        if install_to_runtime and prof_path.is_file():
+            install_result = install_character_profile(
+                prof_path,
+                char_id,
+                runtime_chars_dir=runtime_chars_dir,
+                create_dir=create_runtime_dir,
+                only_if_missing_or_template=(bundle_res["generator"] == "offline_scaffold"),
+            )
+        return {
+            "ok": True,
+            "character_id": char_id,
+            "mode": bundle_res["mode"],
+            "is_original": bundle_res["is_original"],
+            "generator": bundle_res["generator"],
+            "out_dir": str(out_dir),
+            "deepseek_auto_used": bool(auto_deepseek),
+            "expression_plan": str(plan_p),
+            "expression_counts": bundle_res["expression_counts"],
+            "preview_markdown": bundle_res.get("preview_markdown", ""),
+            "reference_leakage_hits": bundle_res.get("reference_leakage_hits", []),
+            "generated_files": [bundle_res["prompt_markdown"], str(p1), str(p2), str(p3), str(prof_path), str(plan_p)],
+            "runtime_profile_installed": bool(install_result and install_result.get("installed")),
+            "runtime_profile_target": (install_result or {}).get("target", ""),
+        }
+
+    if expression_plan_path is not None and expression_plan_path.is_file():
+        plan = json.loads(expression_plan_path.read_text(encoding="utf-8"))
+        p2, p3 = render_image_prompts_from_plan(plan, out_dir, anchor_hint=anchor_display, plan_hint=str(expression_plan_path))
+        return {
+            "ok": True,
+            "character_id": char_id,
+            "mode": mode_info["mode"],
+            "out_dir": str(out_dir),
+            "deepseek_auto_used": False,
+            "expression_plan": str(expression_plan_path),
+            "generated_files": [str(p2), str(p3)],
+            "runtime_profile_installed": False,
+            "runtime_profile_target": "",
+        }
 
     expr_items = list(DEFAULT_12_EXPRS)
     deepseek_used = False
@@ -333,87 +571,18 @@ def generate_stage0_kit(
 ```
 """, encoding="utf-8", newline="\n")
 
-    # 2. Doubao / Jimeng Chinese Image Generation Prompts (BOTH 2x2 Grid & Single-Image Fallback!)
+    # 2. Doubao / Jimeng Chinese & Gemini/GPT English Image Generation Prompts
     batches = [
         ("batch1_raw", expr_items[0:4], "第 1 批（核心标志情绪：C02–C05）"),
         ("batch2_raw", expr_items[4:8], "第 2 批（惊讶/兴奋/大笑：C06–C09）"),
         ("batch3_raw", expr_items[8:12], "第 3 批（反差/互动/犯困：C10–C13）"),
     ]
-    zh_lines = [
-        f"# Step 2A：国内零翻墙生图提示词 — 豆包（Doubao）/ 即梦（Jimeng）专用（角色：{name_zh}）",
-        "",
-        "> **零翻墙推荐用法**：",
-        f"> 1. 打开 **豆包网页版/App** 或 **即梦 AI**，选择「图片生成 / 参考图编辑」，上传本机生成的纯白底正脸锚点图：`{anchor_display}`。",
-        "> 2. 画幅选择 **`1:1`（正方形）**，优先尝试下方 **【四宫格高效版】**（仅需生成 3 次得 12 套表情）；如果发现四宫格头型不够稳定，直接改用下方 **【单张高稳版】** 一张一张生成并命名为 `c02.png`、`c03.jpg` 等——我们的对齐脚本**同时支持四宫格与单张模式，支持 `.png / .jpg / .webp`，且自动免疫角落水印与微弱网格线**！",
-        f"> 3. 将下载的图片放入目录：`./work/{char_id}/stage0_expressions/`，再运行一条命令自动对齐编译：",
-        "> ```bash",
-        f"> python tools/demon_workflow.py patch-expressions --char {char_id} --stage0-dir ./work/{char_id}/stage0_expressions",
-        "> ```",
-        "",
-        "---",
-        "",
-        "## 方式一：2×2 四宫格高效版（保存为 `batch1_raw.png` / `.jpg` ~ `batch3_raw.png` / `.jpg`）",
-        "",
-    ]
-    for bname, slots, title in batches:
-        pos_names = ["左上格", "右上格", "左下格", "右下格"]
-        zh_lines.append(f"### {title} → 保存为 `{bname}.png`（或 `.jpg` / `.webp`）")
-        zh_lines.append("```text")
-        zh_lines.append(f"严格基于上传的「{name_zh}」参考正脸图进行局部表情编辑，输出一张 1:1 正方形 2×2 四宫格动漫原画表情图（纯白背景 #FFFFFF，严禁画网格分割线、严禁任何文字标签、严禁水印和卡通蓝色水滴汗珠 Emoji）。")
-        zh_lines.append("")
-        zh_lines.append("【绝对一致性锁定规则】")
-        zh_lines.append("四格中的人物必须 100% 保持与参考图完全相同的正脸机位、头部大小、头型、发色、刘海轮廓、耳朵/发饰、衣领、肤色和精致二次元赛璐璐细线稿风格；只允许修改眉毛、眼睛、嘴巴以及符合原作画风的腮红/泪光/额头阴影，禁止添加手部或改变姿势！")
-        zh_lines.append("")
-        for pnm, (cid, lbl, zhp, _) in zip(pos_names, slots):
-            zh_lines.append(f"- {pnm}（{cid.upper()} {lbl}）：{zhp}。")
-        zh_lines.append("```")
-        zh_lines.append("")
-
-    zh_lines.extend([
-        "---",
-        "",
-        "## 方式二：单张高稳版（豆包/即梦单图一致性最高！保存为 `c02.png` ~ `c13.png` 或 `.jpg` / `.webp`）",
-        "",
-        "> 提示：不需要全部 12 张一次做完！哪怕先只用豆包生成 4 张最喜欢的（如 `c02.jpg`, `c03.jpg`, `c08.jpg`, `c11.jpg`），直接运行 `patch-expressions` 即可生效；也支持用单张图覆盖替换四宫格里不满意的某一格！",
-        "",
-    ])
-    for cid, lbl, zhp, _ in expr_items:
-        zh_lines.append(f"- **`{cid}.png`（{lbl}）**：")
-        zh_lines.append(f"  `严格保持上传参考图「{name_zh}」的头部位置、大小、发型、耳朵、衣领、肤色、纯白背景和二次元赛璐璐线稿完全不变，不要添加文字、边框或手部，仅将面部表情修改为【{lbl}】：{zhp}。`")
-    p2 = out_dir / "02_DOUBAO_IMAGE_PROMPTS_ZH.md"
-    p2.write_text("\n".join(zh_lines) + "\n", encoding="utf-8", newline="\n")
-
-    # 3. Gemini Web (Nano Banana) / ChatGPT English Prompts
-    en_lines = [
-        f"# Step 2B: Global Web-Only Prompts — Gemini Web (Nano Banana / Task) & ChatGPT ({name_en})",
-        "",
-        f"> Upload `{anchor_display}` in **Gemini Web** or **ChatGPT**, choose **1:1 square output**, and paste any batch below (or use Single-Image mode `c02.png`..`c13.png`). Save outputs into `./work/{char_id}/stage0_expressions/` (`.png`, `.jpg`, or `.webp` all accepted) and run:",
-        "> ```bash",
-        f"> python tools/demon_workflow.py patch-expressions --char {char_id} --stage0-dir ./work/{char_id}/stage0_expressions",
-        "> ```",
-        "",
-    ]
-    for bname, slots, title in batches:
-        pos_en = ["Top-Left", "Top-Right", "Bottom-Left", "Bottom-Right"]
-        en_lines.append(f"### {title} -> save as `{bname}.png` (or `.jpg` / `.webp`)")
-        en_lines.append("```text")
-        en_lines.append(f"Edit the uploaded reference portrait of {name_en} into a clean 1:1 square 2x2 grid of 4 authentic anime facial expression variations on a pure white #FFFFFF background (NO grid divider lines, NO text labels, NO watermarks, NO hands, NO cartoon blue sweat-drop emojis).")
-        en_lines.append("")
-        en_lines.append("CRITICAL CONSISTENCY RULES:")
-        en_lines.append("- Every quadrant MUST keep the EXACT same camera framing, head position, head scale, hair silhouette, ears, accessories, collar, skin tone, and crisp cel-shaded anime line art as the uploaded reference portrait.")
-        en_lines.append("- ONLY modify eyebrows, eyes, mouth, and authentic anime blush/tears/forehead shadow.")
-        en_lines.append("")
-        for pnm, (cid, lbl, _, enp) in zip(pos_en, slots):
-            en_lines.append(f"- {pnm} ({cid.upper()} {lbl}): {enp}.")
-        en_lines.append("```")
-        en_lines.append("")
-
-    en_lines.append("## Single-Image Override Mode (save as `c02.png` .. `c13.png` or `.jpg` / `.webp`)")
-    en_lines.append("")
-    for cid, lbl, _, enp in expr_items:
-        en_lines.append(f"- **`{cid}.png` ({lbl})**: `Edit the uploaded reference portrait of {name_en} keeping exact head framing, hair, ears, collar, skin tone, pure white background, and anime line art identical (no text, no hands, no emoji icons); ONLY change facial expression to: {enp}.`")
-    p3 = out_dir / "03_GEMINI_GPT_IMAGE_PROMPTS_EN.md"
-    p3.write_text("\n".join(en_lines) + "\n", encoding="utf-8", newline="\n")
+    p2, p3 = render_image_prompt_files(
+        char_id, name_zh, name_en, out_dir,
+        anchor_display=anchor_display,
+        batches=batches,
+        expr_items=expr_items,
+    )
 
     # Also auto-sync an existing web-generated character_profile.json if user saved it into out_dir beforehand
     existing_prof = out_dir / "character_profile.json"
@@ -455,10 +624,21 @@ def main() -> int:
     ap.add_argument("--no-install", action="store_true", help="Do not auto-copy generated character_profile.json into runtime/characters/<char>/")
     ap.add_argument("--runtime-dir", default="", help="Override runtime characters directory (default: ./runtime/characters)")
     ap.add_argument("--create-runtime-dir", action="store_true", help="Create runtime/characters/<char>/ if it does not exist yet when installing profile")
+    ap.add_argument("--mode", choices=["auto", "canon", "assisted", "reference", "autonomous"], default="auto", help="Stage 0 mode (default: auto)")
+    ap.add_argument("--user-hints", default="", help="Sparse user hints for original character (e.g. '性格：活泼开朗；声音：自然清脆的萝莉音')")
+    ap.add_argument("--voice-hints", default="", help="Optional voice hint keywords")
+    ap.add_argument("--identity-json", default="", help="Optional Stage -1 identity.json path")
+    ap.add_argument("--expr-count", type=int, default=14, help="Target expression count for V3 original mode (4-24, default 14)")
+    ap.add_argument("--lock", default="", help="Comma-separated dotted field paths to lock during regeneration")
+    ap.add_argument("--ref-char", action="append", default=[], help="Reference character for personality (repeatable)")
+    ap.add_argument("--ref-research-json", default="", help="Optional verified 9-dimension reference research JSON")
+    ap.add_argument("--import-json", default="", help="Import drafted persona+expression JSON from Agent or web LLM")
+    ap.add_argument("--plan", default="", help="Existing expression_plan.json to render image prompts from")
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir) if args.out_dir else (REPO_ROOT / "work" / args.char / "stage0_kit")
     rt_dir = Path(args.runtime_dir) if args.runtime_dir else None
+    lock_list = [s.strip() for s in args.lock.split(",") if s.strip()] if args.lock else None
     try:
         res = generate_stage0_kit(
             args.char,
@@ -471,6 +651,16 @@ def main() -> int:
             install_to_runtime=not args.no_install,
             runtime_chars_dir=rt_dir,
             create_runtime_dir=args.create_runtime_dir,
+            mode=args.mode,
+            user_hints=args.user_hints,
+            voice_hints=args.voice_hints,
+            identity_json=Path(args.identity_json) if args.identity_json else None,
+            expr_count=args.expr_count,
+            lock_fields=lock_list,
+            import_bundle=Path(args.import_json) if args.import_json else None,
+            expression_plan_path=Path(args.plan) if args.plan else None,
+            ref_chars=args.ref_char,
+            ref_research_json=Path(args.ref_research_json) if args.ref_research_json else None,
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0

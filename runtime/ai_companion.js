@@ -5,7 +5,7 @@
 export class CompanionAIClient {
   constructor(callbacks) {
     this.cb = callbacks;
-    this.characterId = "frieren";
+    this.characterId = "";
     this.online = false;
     this.provider = "offline";
     this.model = "local";
@@ -62,7 +62,10 @@ export class CompanionAIClient {
         model: this.model,
         mock: Boolean(data.mock),
         voiceMode: this.voiceMode,
+        selectedVoiceId: data.selected_voice_id || "",
         voicevoxOnline: Boolean(data.voicevox_online),
+        creationMode: data.creation_mode || "legacy",
+        idleConfig: data.idle_config || null,
       });
       if (data.memory) this.cb.onMemory?.(data.memory);
       return data;
@@ -83,6 +86,49 @@ export class CompanionAIClient {
       body: JSON.stringify({ mode, character_id: this.characterId }),
     });
     return resp.ok ? await resp.json() : { status: "error" };
+  }
+
+  async listVoices() {
+    if (!this.online) return null;
+    try {
+      const resp = await fetch(`/api/brain/voices?char=${encodeURIComponent(this.characterId)}&v=${Date.now()}`, { cache: "no-store" });
+      return resp.ok ? await resp.json() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async selectVoice(voiceId, { persist = true } = {}) {
+    if (!this.online || !voiceId) return null;
+    try {
+      const resp = await fetch("/api/brain/voice_select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character_id: this.characterId, voice_id: voiceId, persist }),
+      });
+      const data = resp.ok ? await resp.json() : null;
+      if (data?.voice_mode) {
+        this.voiceMode = data.voice_mode;
+        this.ttsEnabled = data.voice_mode !== "mute";
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  async auditionVoice(voiceId, text = "") {
+    if (!this.online) return null;
+    try {
+      const resp = await fetch("/api/brain/voice_audition", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character_id: this.characterId, voice_id: voiceId, text }),
+      });
+      return resp.ok ? await resp.json() : null;
+    } catch {
+      return null;
+    }
   }
 
   async resetMemory() {
@@ -134,9 +180,9 @@ export class CompanionAIClient {
       this.cb.onThinking?.(false);
       if (err.name === "AbortError") return null;
       const fb = {
-        reply: "……好像暂时连不上大脑服务了，先检查本地 v2_server.py 是否在运行吧。",
+        reply: "……好像暂时连不上大脑服务了，先检查本地 runtime/server.py 是否在运行吧。",
         audio_url: "",
-        choreography: { expression: "e11", duration_s: 4.0 },
+        choreography: { expression: null, duration_s: 4.0 },
       };
       this.cb.onReply?.(fb, msg);
       return fb;

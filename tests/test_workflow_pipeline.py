@@ -1129,6 +1129,334 @@ class TestDemonWorkflowPipeline(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("Refusing to use raw Stage -1 original", proc.stderr)
 
+    def test_18_stage0_v3_modes_provenance_anti_fabrication_and_locks(self):
+        import persona_architect as pa
+
+        # 1. Mode auto-detection & override
+        self.assertEqual(pa.detect_stage0_mode("某知名动画")["mode"], "canon_reconstruction")
+        self.assertEqual(pa.detect_stage0_mode("", user_hints=pa.parse_user_hints("活泼开朗"))["mode"], "assisted_creation")
+        self.assertEqual(pa.detect_stage0_mode("", user_hints=pa.parse_user_hints("我喜欢星海物语的露娜，希望有类似性格"))["mode"], "reference_guided_creation")
+        self.assertEqual(pa.detect_stage0_mode("")["mode"], "autonomous_creation")
+        ov = pa.detect_stage0_mode("某知名动画", requested_mode="assisted")
+        self.assertEqual(ov["mode"], "assisted_creation")
+        self.assertTrue(ov["mode_overridden"])
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "kit"
+            # 2. Without identity JSON, visual_identity stays honestly 'unknown'
+            r_auto = pa.create_persona_bundle(char_id="oc_a", name_zh="小晴", name_en="Haru", out_dir=out_dir)
+            self.assertTrue(r_auto["ok"])
+            self.assertEqual(r_auto["mode"], "autonomous_creation")
+            self.assertEqual(r_auto["visual_source"], "unknown")
+            p1 = json.loads(Path(r_auto["character_profile"]).read_text(encoding="utf-8"))
+            self.assertEqual(p1["schema_version"], "3.0.0")
+            self.assertEqual(p1["lore_and_relationships"]["source_work"], "原创角色（无官方原作）")
+            self.assertTrue(any("严禁虚构官方原作" in b for b in p1["personality"]["boundaries"]))
+            self.assertEqual(p1["visual_identity"]["hair"], "unknown")
+
+            # 3. Anti-fabrication guard on imported original bundle + field lock preservation
+            draft = {
+                "character_profile": {
+                    "lore_and_relationships": {"source_work": "2024年虚假动画", "official_release": "2024"},
+                    "personality": {"archetype": "用户编辑后的定位", "core_traits": ["自定义特质X", "认真"]},
+                    "user_relationship": {"address_user_as": "前辈"},
+                }
+            }
+            draft_p = root / "draft.json"
+            draft_p.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8", newline="\n")
+            id_p = root / "identity.json"
+            id_p.write_text(json.dumps({"core_identity": {"hair": "浅银短发", "eyes": "琥珀眼"}, "visual_evidence": ["浅银短发"]}, ensure_ascii=False), encoding="utf-8", newline="\n")
+            pa.create_persona_bundle(
+                char_id="oc_a", name_zh="小晴", name_en="Haru", out_dir=out_dir,
+                user_hints="性格：活泼开朗", import_bundle=draft_p, identity_json=id_p,
+                lock_fields=["personality.archetype", "user_relationship.address_user_as"],
+            )
+            p2 = json.loads((out_dir / "character_profile.json").read_text(encoding="utf-8"))
+            self.assertEqual(p2["lore_and_relationships"]["source_work"], "原创角色（无官方原作）")
+            self.assertNotIn("official_release", p2["lore_and_relationships"])
+            self.assertIn("活泼开朗", p2["personality"]["core_traits"])
+            self.assertEqual(p2["visual_identity"]["hair"], "浅银短发")
+
+            # Regenerate with different hints -> locked fields stay intact, unlocked traits update
+            pa.create_persona_bundle(
+                char_id="oc_a", name_zh="小晴", name_en="Haru", out_dir=out_dir,
+                user_hints="性格：安静沉稳", identity_json=id_p,
+            )
+            p3 = json.loads((out_dir / "character_profile.json").read_text(encoding="utf-8"))
+            self.assertEqual(p3["personality"]["archetype"], "用户编辑后的定位")
+            self.assertEqual(p3["user_relationship"]["address_user_as"], "前辈")
+            self.assertIn("安静沉稳", p3["personality"]["core_traits"])
+
+    def test_19_reference_guided_nl_parser_dossiers_leakage_and_preview(self):
+        import persona_architect as pa
+
+        hints = pa.parse_user_hints(
+            "性格：活泼开朗；声音偏好：自然可爱的童声风格；我喜欢星海物语的露娜，希望这个原创角色也有类似的性格。",
+            speech_refs=["《云端手记》阿澄"],
+        )
+        self.assertEqual(len(hints["personality_references"]), 1)
+        self.assertEqual(hints["personality_references"][0]["work"], "星海物语")
+        self.assertEqual(hints["personality_references"][0]["character"], "露娜")
+        self.assertEqual(len(hints["speech_references"]), 1)
+        self.assertIn("自然可爱的童声风格", hints["voice_preferences"])
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "ref_kit"
+            # Unverified placeholder dossier generates 00A_REFERENCE_RESEARCH_PROMPT.md honestly
+            r_unv = pa.create_persona_bundle(
+                char_id="oc_ref", name_zh="小沫", name_en="Momo", out_dir=out_dir,
+                user_hints="性格：活泼开朗；我喜欢星海物语的露娜，希望有类似性格。",
+            )
+            self.assertEqual(r_unv["mode"], "reference_guided_creation")
+            self.assertTrue((out_dir / "00A_REFERENCE_RESEARCH_PROMPT.md").is_file())
+            self.assertTrue((out_dir / "STAGE0_PREVIEW.md").is_file())
+            rr = json.loads((out_dir / "reference_research.json").read_text(encoding="utf-8"))
+            self.assertEqual(rr["dossiers"][0]["research_status"], "unverified_placeholder")
+
+            # Leakage detector catches forbidden reference name / visual term
+            hits = pa.check_reference_leakage("戴着露娜的星海物语帽子微笑", rr["dossiers"])
+            self.assertIn("露娜", hits)
+            self.assertIn("星海物语", hits)
+
+            # Verified dossier + preview contains all 4 required sections
+            verified_p = root / "verified.json"
+            verified_p.write_text(json.dumps({
+                "dossiers": [{
+                    "character": "露娜", "work": "星海物语", "aspect": "personality",
+                    "dimensions": {"core_traits": "认真负责、好奇心强", "motivations": "帮大家把小事做好"},
+                    "confirmed_facts": ["在团队中负责记录"],
+                    "behavioral_inferences": ["遇到难题会先深呼吸"],
+                    "uncertainties": ["未提及私下爱好"],
+                    "forbidden_visual_terms": ["星纹披风"],
+                }]
+            }, ensure_ascii=False), encoding="utf-8", newline="\n")
+            r_ver = pa.create_persona_bundle(
+                char_id="oc_ref", name_zh="小沫", name_en="Momo", out_dir=out_dir,
+                user_hints="性格：活泼开朗；声音偏好：自然可爱的童声风格",
+                ref_chars=["《星海物语》露娜"],
+                ref_research_json=verified_p,
+            )
+            self.assertEqual(r_ver["reference_leakage_hits"], [])
+            prof = json.loads((out_dir / "character_profile.json").read_text(encoding="utf-8"))
+            self.assertIn("source_a_user_facts", prof["provenance"])
+            self.assertIn("source_b_reference_inspirations", prof["provenance"])
+            self.assertEqual(prof["voice_profile"]["age_feel"], "young")
+            prev_txt = (out_dir / "STAGE0_PREVIEW.md").read_text(encoding="utf-8")
+            for heading in ("## 1. 简洁人格档案", "## 2. 典型场景模拟对话", "## 3. 专属表情规划清单", "## 4. 声音画像与候选音色"):
+                self.assertIn(heading, prev_txt)
+
+    def test_20_decoupled_expression_plan_and_custom_id_patching(self):
+        import persona_architect as pa
+        import v2_expression_patcher as ep
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            char_dir = root / "aria_custom"
+            shutil.copytree(REPO_ROOT / "runtime" / "characters" / "aria", char_dir)
+            mp = char_dir / "assets" / "rig_manifest.json"
+            mdata = json.loads(mp.read_text(encoding="utf-8"))
+            mdata["character_id"] = "aria_custom"
+            mp.write_text(json.dumps(mdata, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+            head_before = (char_dir / "assets" / "layers" / "head_base.png").read_bytes()
+
+            # Build a non-16 (6-entry) decoupled expression plan with arbitrary semantic IDs
+            raw_specs = [
+                {"id": "calm_base", "label": "自然常态", "category": "base", "mode": "base_live", "semantic_tags": ["neutral", "daily"]},
+                {"id": "sunny_spark", "label": "闪亮大笑", "category": "signature", "mode": "overlay", "intensity": 0.9, "semantic_tags": ["happy", "sparkle"], "mouth": {"mouth_id": "mouth_open_happy", "extract_mouth": True}},
+                {"id": "dry_smirk", "label": "淡勾吐槽", "category": "personality", "mode": "overlay", "semantic_tags": ["tease", "dry"]},
+                {"id": "soft_listen", "label": "安静倾听", "category": "base", "mode": "overlay", "semantic_tags": ["listen", "comfort"]},
+                {"id": "cozy_nap", "label": "惬意闭眼", "category": "signature", "mode": "overlay", "semantic_tags": ["headrub", "rest"]},
+                {"id": "sharp_poke", "label": "轻蹙抗议", "category": "personality", "mode": "overlay", "semantic_tags": ["poke", "annoyed"]},
+            ]
+            plan = pa.sanitize_expression_plan(raw_specs, char_id="aria_custom", name_zh="测试", name_en="Test")
+            self.assertEqual(plan["counts"]["total"], 6)
+            self.assertEqual(len(plan["batches"]), 2)
+            self.assertEqual(len(plan["batches"][1]["slots"]), 1)  # partial final batch!
+            plan_p = root / "expression_plan.json"
+            plan_p.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+            # 1. Procedural compile works pre-art without modifying base layers
+            proc_res = ep.compile_plan_procedural("aria_custom", plan_p, char_dir=char_dir)
+            self.assertTrue(proc_res["ok"])
+            self.assertEqual(proc_res["asset_mode"], "procedural_plan")
+            self.assertEqual(proc_res["presets_written"], 6)
+            self.assertEqual((char_dir / "assets" / "layers" / "head_base.png").read_bytes(), head_before)
+
+            # 2. Single-image semantic-ID overlay compile (`sunny_spark.png`) + hybrid fallback
+            s0_dir = root / "s0"
+            s0_dir.mkdir()
+            anchor = Image.open(char_dir / "stage0" / "face_anchor_512.png").convert("RGB")
+            mod = anchor.copy()
+            d = ImageDraw.Draw(mod)
+            # Modify interior facial expression region (inside 132..380 invariant cutout) so alignment NCC stays ~1.0
+            d.ellipse([215, 220, 295, 285], fill=(255, 195, 210), outline=(90, 50, 70), width=4)
+            mod.save(s0_dir / "sunny_spark.png")
+            pat_res = ep.patch_character_expressions(
+                "aria_custom", s0_dir, char_dir=char_dir, plan_path=plan_p,
+                skip_esrgan=True, include_uncompiled_procedural=True,
+            )
+            self.assertTrue(pat_res["ok"])
+            self.assertEqual(pat_res["asset_mode"], "hybrid")
+            self.assertEqual(pat_res["overlays_compiled"], 1)
+            self.assertTrue((char_dir / "assets" / "expressions" / "expr_upper_sunny_spark.png").is_file())
+            rig = json.loads((char_dir / "expressions_rig.json").read_text(encoding="utf-8"))
+            self.assertEqual(rig["schema_version"], 3)
+            self.assertEqual(rig["default_preset"], "calm_base")
+            self.assertEqual(rig["headrub_preset"], "cozy_nap")
+            self.assertEqual(rig["poke_preset"], "sharp_poke")
+            self.assertEqual(rig["presets"]["sunny_spark"]["overlay"], "assets/expressions/expr_upper_sunny_spark.png")
+            self.assertIsNone(rig["presets"]["dry_smirk"]["overlay"])
+            self.assertEqual(rig["presets"]["sunny_spark"]["intensity"], 0.9)
+
+    def test_21_voice_matcher_cloning_guard_scoring_duration_and_api(self):
+        import struct
+        import wave
+        import voice_matcher as vm
+
+        # 1. No-cloning guard
+        with self.assertRaises(ValueError):
+            vm.reject_voice_cloning({"cloning_allowed": True})
+        with self.assertRaises(ValueError):
+            vm.reject_voice_cloning({"reference_audio": "seiyuu.wav"})
+
+        # 2. Offline discovery + distinct scoring for bright young vs lazy dry
+        disc = vm.discover_installed_voices(allow_network=False, probe_voicevox=False)
+        prof_bright = {"voice_profile": {"language": "zh-CN", "age_feel": "young", "pitch": "high", "timbre": "crisp", "energy": "high", "tags": ["young", "lively", "crisp"], "user_specified": ["自然可爱的童声风格"]}}
+        prof_lazy = {"voice_profile": {"language": "zh-CN", "age_feel": "adult", "pitch": "medium_low", "timbre": "cool", "energy": "low", "pace": "slow", "tags": ["calm", "lazy", "dry"]}}
+        if vm.edge_tts is not None:
+            mb = vm.match_voices_for_profile(prof_bright, disc)
+            ml = vm.match_voices_for_profile(prof_lazy, disc)
+            self.assertEqual(mb["recommended"]["voice"], "zh-CN-XiaoyiNeural")
+            self.assertNotEqual(mb["recommended"]["id"], ml["recommended"]["id"])
+            self.assertTrue(mb["recommended"]["recommended_prosody"]["pitch"].startswith("+"))
+            self.assertTrue(ml["recommended"]["recommended_prosody"]["rate"].startswith("-"))
+
+        # 3. Mute fallback when no TTS engine is installed
+        empty_disc = {"engines": {"mute": {"installed": True, "available": True}}, "voices": [{"id": "mute:silent", "engine": "mute", "label": "静音", "language": "any", "tags": ["mute"], "ready": True}]}
+        mm = vm.match_voices_for_profile(prof_bright, empty_disc)
+        self.assertEqual(mm["recommended"]["engine"], "mute")
+        vcfg_mute = vm.build_voice_config("test_c", prof_bright, mm)
+        self.assertEqual(vcfg_mute["primary_engine"], "mute")
+        self.assertFalse(vcfg_mute["cloning_allowed"])
+
+        # 4. Prosody clamping + pure-Python WAV duration
+        self.assertEqual(vm.combine_rate("+30%", "+20%"), "+35%")
+        self.assertEqual(vm.combine_pitch("-15Hz", "-20Hz"), "-20Hz")
+        with tempfile.TemporaryDirectory() as td:
+            wav_p = Path(td) / "tone.wav"
+            with wave.open(str(wav_p), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(16000)
+                wf.writeframes(struct.pack("<" + "h" * 16000, *([0] * 16000)))
+            self.assertAlmostEqual(vm.get_audio_duration_s(wav_p), 1.0, places=2)
+
+            # 5. Runtime voice endpoints stay offline in mock mode
+            chars_dir = Path(td) / "chars"
+            shutil.copytree(REPO_ROOT / "runtime" / "characters" / "aria", chars_dir / "aria")
+            pool = rt_server.CharacterPool(mock=True, chars_dir=chars_dir, data_dir=Path(td) / "data")
+            srv = rt_server.ThreadingHTTPServer(("127.0.0.1", 0), rt_server.make_handler(pool, rt_server.VoicevoxManager()))
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                port = srv.server_address[1]
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/brain/voices?char=aria", timeout=5) as r:
+                    vdata = json.loads(r.read().decode("utf-8"))
+                self.assertFalse(vdata["cloning_allowed"])
+                self.assertTrue(any(c["engine"] == "mute" for c in vdata["candidates"]))
+
+                req_aud = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/brain/voice_audition",
+                    data=json.dumps({"character_id": "aria", "voice_id": "mute:silent"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"}, method="POST",
+                )
+                with urllib.request.urlopen(req_aud, timeout=5) as r:
+                    adata = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(adata["status"], "skipped_mock_offline")
+
+                req_sel = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/brain/voice_select",
+                    data=json.dumps({"character_id": "aria", "voice_id": "mute:silent", "persist": True}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"}, method="POST",
+                )
+                with urllib.request.urlopen(req_sel, timeout=5) as r:
+                    sdata = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(sdata["selected_voice_id"], "mute:silent")
+                self.assertTrue((chars_dir / "aria" / "voice_config.json").is_file())
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_22_runtime_v3_linkage_multibeat_sync_and_action_guard(self):
+        profile = {
+            "schema_version": "3.0.0",
+            "character_id": "oc_v3",
+            "display_name": {"zh": "小澄", "en": "Sumi"},
+            "creation_meta": {"mode": "reference_guided_creation", "is_original": True},
+            "reference_inspiration": {"references": [{"character": "模板参考", "work": "示例"}]},
+            "personality": {
+                "archetype": "明朗又爱帮忙的伙伴",
+                "core_traits": ["活泼开朗", "认真负责"],
+                "contrast": {"surface": "平时笑嘻嘻", "inner": "遇事立刻专注"},
+                "habits": ["说完重点会点点头"],
+                "flaws": ["偶尔太想帮忙"],
+                "speech_style": {"tone": "bright, earnest", "sentence_rhythm": "短句为主", "verbal_habits": ["交给我吧"]},
+            },
+            "user_relationship": {"role": "日常同伴", "distance": "亲近", "dynamic": "互相打气"},
+            "emotional_speech_shifts": {"comfort": "放慢语气安静陪伴", "serious": "收起玩笑直接说重点"},
+            "idle_and_proactivity": {"energy_level": "high", "breath_speed": 1.65, "head_sway_amp": 0.25},
+        }
+        expr_rig = {
+            "schema_version": 3,
+            "character_id": "oc_v3",
+            "default_preset": "default_bright",
+            "headrub_preset": "cozy_squint",
+            "presets": {
+                "default_bright": {"code": "B01", "label": "明朗日常", "speechTone": "happy", "semantic_tags": ["neutral"]},
+                "sunny_grin": {"code": "P01", "label": "灿烂笑开", "speechTone": "happy", "semantic_tags": ["happy"], "motion": {"impulse_bounce": 65, "particles": "sparkle"}},
+                "soft_comfort": {"code": "P02", "label": "温柔安抚", "speechTone": "soft", "semantic_tags": ["comfort"], "motion": {"impulse_rot": 0.05, "particles": "soft"}},
+                "cozy_squint": {"code": "S01", "label": "眯眼惬意", "speechTone": "soft", "semantic_tags": ["headrub"]},
+            },
+        }
+        env_patch = {"DEEPSEEK_API_KEY": "test_dummy_v3_key_99999", "OPENAI_API_KEY": "", "LLM_BASE_URL": ""}
+        llm_reply = {
+            "reply": "（眨眼）先别急着难过啦，我们一起慢慢想办法！",
+            "reply_ja": "大丈夫、一緒に考えよう！",
+            "action": "soft_comfort",
+            "mood": "neutral",
+            "beats": [
+                {"text": "（眨眼）先别急着难过啦，", "action": "soft_comfort", "tone": "soft"},
+                {"text": "我们一起慢慢想办法！", "action": "hallucinated_invalid_id", "tone": "happy"},
+                {"text": "肯定没问题的！", "action": "sunny_grin", "tone": "happy"},
+            ],
+            "memory_to_save": "",
+        }
+        with mock.patch.dict("os.environ", env_patch):
+            brain = rt_server.StandaloneCharacterBrain("oc_v3", profile, {"primary_engine": "mute"}, expr_rig, mock=False)
+            for needle in ("严禁虚构官方原作", "严禁自称参考角色", "平时笑嘻嘻", "遇事立刻专注", "放慢语气安静陪伴", "sunny_grin", "soft_comfort"):
+                self.assertIn(needle, brain.system_prompt)
+            with mock.patch.object(brain, "_call_llm", return_value=json.dumps(llm_reply, ensure_ascii=False)), \
+                 mock.patch.object(brain, "_synthesize", return_value=("fake.wav", "edge_tts", 3.6)):
+                res = brain.chat("今天有点沮丧", skip_tts=False)
+            self.assertNotIn("（眨眼）", res["reply"])
+            self.assertEqual(res["action"], "soft_comfort")
+            ch = res["choreography"]
+            self.assertTrue(ch["audio_synced"])
+            self.assertAlmostEqual(ch["speech_duration_s"], 3.6, places=2)
+            self.assertEqual(len(ch["beats"]), 3)
+            self.assertEqual(ch["beats"][0]["expression"], "soft_comfort")
+            self.assertEqual(ch["beats"][1]["expression"], "default_bright")  # invalid ID clamped to fallback!
+            self.assertEqual(ch["beats"][2]["expression"], "sunny_grin")
+            self.assertEqual(ch["beats"][2]["particles"], "sparkle")
+            self.assertEqual(ch["beats"][0]["start_s"], 0.0)
+            self.assertAlmostEqual(ch["beats"][-1]["end_s"], 3.6, places=2)
+            h = brain.health()
+            self.assertEqual(h["creation_mode"], "reference_guided_creation")
+            self.assertEqual(h["idle_config"]["breath_speed"], 1.65)
+            self.assertEqual(h["expression_count"], 4)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

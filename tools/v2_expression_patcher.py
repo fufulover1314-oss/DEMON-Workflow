@@ -518,13 +518,129 @@ def atomic_commit_staged_files(char_dir: Path, staged_files: dict[str, bytes]) -
             raise
 
 
+def _load_expression_plan(plan_path: Path | None, stage0_dir: Path, char_id: str) -> tuple[dict | None, Path | None]:
+    """Load an explicit or auto-discovered V3 `expression_plan.json` (returns `(None, None)` for legacy V2.5 mode)."""
+    cands: list[Path] = []
+    if plan_path is not None:
+        if not plan_path.is_file():
+            raise PatchValidationError(f"Specified expression plan not found: {plan_path}")
+        cands.append(plan_path)
+    else:
+        for rel in (
+            stage0_dir / "expression_plan.json",
+            stage0_dir.parent / "stage0_kit" / "expression_plan.json",
+            LAB_ROOT / "work" / char_id / "stage0_kit" / "expression_plan.json",
+        ):
+            if rel.is_file():
+                cands.append(rel)
+    if not cands:
+        return None, None
+    p = cands[0]
+    try:
+        obj = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as e:
+        raise PatchValidationError(f"Invalid expression_plan.json '{p}': {e}") from e
+    if not isinstance(obj, dict) or not isinstance(obj.get("expressions"), list) or not obj["expressions"]:
+        raise PatchValidationError(f"expression_plan.json '{p}' must contain a non-empty 'expressions' list.")
+    return obj, p
+
+
+def _slot_specs_from_plan(plan: dict) -> tuple[dict[str, tuple[str | None, dict]], list[tuple[tuple[str, ...], list[str]]]]:
+    """Build dynamic slot extraction specs and 2x2 batch definitions from a V3 `expression_plan.json`."""
+    slot_specs: dict[str, tuple[str | None, dict]] = {}
+    overlay_order: list[str] = []
+    for it in plan.get("expressions") or []:
+        eid = str(it.get("id", "")).strip()
+        if not eid or it.get("mode") == "base_live":
+            continue
+        ms = it.get("mouth") if isinstance(it.get("mouth"), dict) else {}
+        extract_m = bool(ms.get("extract_mouth", False))
+        m_id = str(ms.get("mouth_id") or "").strip() if extract_m else None
+        if m_id == "mouth_closed":
+            m_id = None
+        opts = {
+            "wide_cry": bool(ms.get("wide_mouth", False)),
+            "mouth_rx": float(ms.get("mouth_rx", 48.0)),
+            "mouth_ry": float(ms.get("mouth_ry", 34.0)),
+        }
+        slot_specs[eid] = (m_id, opts)
+        if it.get("mode", "overlay") == "overlay":
+            overlay_order.append(eid)
+
+    batch_defs: list[tuple[tuple[str, ...], list[str]]] = []
+    raw_batches = plan.get("batches") if isinstance(plan.get("batches"), list) else []
+    for idx, b in enumerate(raw_batches, start=1):
+        if not isinstance(b, dict):
+            continue
+        bname = str(b.get("name") or f"batch{idx}_raw").strip()
+        short = bname[:-4] if bname.endswith("_raw") else bname
+        slots = [str(s).strip() for s in (b.get("slots") or []) if str(s).strip() in slot_specs][:4]
+        if slots:
+            stems = (bname, short) if short != bname else (bname,)
+            batch_defs.append((stems, slots))
+    if not batch_defs and overlay_order:
+        for i in range(0, len(overlay_order), 4):
+            idx = i // 4 + 1
+            batch_defs.append(((f"batch{idx}_raw", f"batch{idx}"), overlay_order[i : i + 4]))
+    return slot_specs, batch_defs
+
+
+def compile_plan_procedural(
+    char_id: str,
+    plan_path: Path,
+    *,
+    char_dir: Path | None = None,
+) -> dict:
+    """
+    Compile a V3 `expression_plan.json` directly into a procedural `expressions_rig.json`
+    (honestly tagged `asset_mode: "procedural_plan"`) when Stage-0 overlay art has not been
+    generated yet, enabling immediate runtime linkage & multi-expression choreography testing.
+    """
+    tools_dir = Path(__file__).resolve().parent
+    if str(tools_dir) not in sys.path:
+        sys.path.insert(0, str(tools_dir))
+    from persona_architect import compile_expression_plan_to_rig
+
+    if not plan_path.is_file():
+        raise PatchValidationError(f"expression_plan.json not found: {plan_path}")
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    cdir = char_dir.resolve() if char_dir is not None else (V2_COMPANION / "characters" / char_id).resolve()
+    cdir.mkdir(parents=True, exist_ok=True)
+    man_path = cdir / "assets" / "rig_manifest.json"
+    avail_mouths = None
+    if man_path.is_file():
+        man = json.loads(man_path.read_text(encoding="utf-8"))
+        avail_mouths = set((man.get("mouth") or {}).get("visemes", {}).keys()) or None
+
+    expr_rig = compile_expression_plan_to_rig(
+        plan,
+        char_id=char_id,
+        compiled_overlays={},
+        available_mouths=avail_mouths,
+        include_uncompiled_as_procedural=True,
+    )
+    atomic_commit_staged_files(cdir, {
+        "expressions_rig.json": (json.dumps(expr_rig, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+    })
+    return {
+        "ok": True,
+        "character_id": char_id,
+        "char_dir": str(cdir),
+        "asset_mode": expr_rig["asset_mode"],
+        "presets_written": len(expr_rig["presets"]),
+        "expressions_rig": str(cdir / "expressions_rig.json"),
+    }
+
+
 def patch_character_expressions(
     char_id: str,
     stage0_dir: Path,
     *,
     char_dir: Path | None = None,
+    plan_path: Path | None = None,
     skip_esrgan: bool = False,
     min_ncc: float = 0.65,
+    include_uncompiled_procedural: bool = False,
 ) -> dict:
     cdir = char_dir.resolve() if char_dir is not None else (V2_COMPANION / "characters" / char_id).resolve()
     layers_dir = cdir / "assets" / "layers"
@@ -552,11 +668,16 @@ def patch_character_expressions(
     head_face_rgb = head_face[:, :, :3].astype(np.float32)
     head_alpha = head_face[:, :, 3]
 
-    batch_defs = [
-        (("batch1_raw", "batch1"), ["c02", "c03", "c04", "c05"]),
-        (("batch2_raw", "batch2"), ["c06", "c07", "c08", "c09"]),
-        (("batch3_raw", "batch3"), ["c10", "c11", "c12", "c13"]),
-    ]
+    plan, resolved_plan_path = _load_expression_plan(plan_path, stage0_dir, char_id)
+    if plan is not None:
+        slot_specs, batch_defs = _slot_specs_from_plan(plan)
+    else:
+        slot_specs = SLOT_SPECS
+        batch_defs = [
+            (("batch1_raw", "batch1"), ["c02", "c03", "c04", "c05"]),
+            (("batch2_raw", "batch2"), ["c06", "c07", "c08", "c09"]),
+            (("batch3_raw", "batch3"), ["c10", "c11", "c12", "c13"]),
+        ]
 
     found_batches = []
     for stems, keys in batch_defs:
@@ -564,20 +685,27 @@ def patch_character_expressions(
         if p is not None:
             found_batches.append((p.name, keys, p))
 
-    # Also discover individual single-expression files (`c02.png/.jpg/.webp` .. `c13.*` or `f02.*` aliases)
-    # Works standalone (e.g. Doubao/GPT single-image edits) OR as per-expression override on top of a 2x2 grid!
+    # Discover individual single-expression files (`<expr_id>.png/.jpg/.webp` or `<expr_id>_raw.*`;
+    # in legacy mode also accepts `f02.*` aliases). Works standalone OR as per-slot grid override!
     found_singles: dict[str, Path] = {}
-    for ekey in SLOT_SPECS.keys():
-        alias = "f" + ekey[1:]
-        p = find_image_by_stems(stage0_dir, (ekey, f"{ekey}_raw", alias, f"{alias}_raw"))
+    for ekey in slot_specs.keys():
+        cand_stems: list[str] = [ekey, f"{ekey}_raw"]
+        if plan is None and ekey.startswith("c") and len(ekey) == 3 and ekey[1:].isdigit():
+            alias = "f" + ekey[1:]
+            cand_stems.extend([alias, f"{alias}_raw"])
+        p = find_image_by_stems(stage0_dir, tuple(cand_stems))
         if p is not None:
             found_singles[ekey] = p
 
     if not found_batches and not found_singles:
-        raise PatchValidationError(
-            f"No Stage-0 expression images found in {stage0_dir} "
-            "(expected 2x2 grids like batch1_raw.png/.jpg/.webp OR individual portraits c02.png/.jpg/.webp..c13)."
+        if plan is not None and include_uncompiled_procedural:
+            return compile_plan_procedural(char_id, resolved_plan_path, char_dir=cdir)  # type: ignore[arg-type]
+        expected_hint = (
+            "expected 2x2 grids like batch1_raw.* OR individual semantic-ID images from expression_plan.json"
+            if plan is not None
+            else "expected 2x2 grids like batch1_raw.png/.jpg/.webp OR individual portraits c02.png/.jpg/.webp..c13"
         )
+        raise PatchValidationError(f"No Stage-0 expression images found in {stage0_dir} ({expected_hint}).")
 
     staged_files: dict[str, bytes] = {}
     compiled_overlays: dict[str, str] = {}
@@ -592,7 +720,7 @@ def patch_character_expressions(
         return buf.getvalue()
 
     def process_one_tile(ekey: str, tile_rgb: np.ndarray, src_label: str) -> None:
-        mname, opts = SLOT_SPECS[ekey]
+        mname, opts = slot_specs[ekey]
         validate_raw_tile(tile_rgb, src_label)
         aligned_512, stats = align_tile_to_anchor(tile_rgb, anchor_rgb)
         tile_face = aligned_512[fy0_a : fy0_a + fr["h"], fx0_a : fx0_a + fr["w"]]
@@ -650,11 +778,13 @@ def patch_character_expressions(
             for idx, ekey in enumerate(keys):
                 validate_raw_tile(tiles[idx], f"{bfile}:{ekey}")
 
-            # Reject degenerate sheets where all 4 quadrants are copies of one identical tile
-            t_small = [np.array(Image.fromarray(t).resize((64, 64), Image.Resampling.BILINEAR), dtype=np.float32) for t in tiles]
-            pair_diffs = [float(np.abs(t_small[i] - t_small[j]).mean()) for i in range(4) for j in range(i + 1, 4)]
-            if max(pair_diffs) < 1.2:
-                raise PatchValidationError(f"Sheet '{bfile}' contains 4 identical tiles (max pairwise diff={max(pair_diffs):.2f}).")
+            # Reject degenerate sheets where all populated quadrants are copies of one identical tile
+            active_count = len(keys)
+            if active_count >= 2:
+                t_small = [np.array(Image.fromarray(tiles[i]).resize((64, 64), Image.Resampling.BILINEAR), dtype=np.float32) for i in range(active_count)]
+                pair_diffs = [float(np.abs(t_small[i] - t_small[j]).mean()) for i in range(active_count) for j in range(i + 1, active_count)]
+                if max(pair_diffs) < 1.2:
+                    raise PatchValidationError(f"Sheet '{bfile}' contains {active_count} identical tiles (max pairwise diff={max(pair_diffs):.2f}).")
 
             for idx, ekey in enumerate(keys):
                 if ekey in found_singles:
@@ -677,38 +807,52 @@ def patch_character_expressions(
                 tile_rgb = np.array(Image.open(clean_p).convert("RGB").resize((1024, 1024), Image.Resampling.LANCZOS))
             process_one_tile(ekey, tile_rgb, src.name)
 
-        # Synthesize C14 (cozy closed lids) & C16 (cold shadow) ONLY if prerequisite studio batches were provided
-        fh, fw = fr["h"], fr["w"]
-        yy, _ = np.mgrid[0:fh, 0:fw].astype(np.float32)
-        if "c12" in cal_faces and "c09" in cal_faces:
-            mid_x = int(round(manifest["head_center"][0] - fr["x0"]))
-            f14_face = cal_faces["c09"].copy()
-            f12_face = cal_faces["c12"]
-            f12_sym = f12_face.copy()
-            mirrored = f12_face[:, :mid_x][:, ::-1]
-            use_w = min(fw - mid_x, mirrored.shape[1])
-            f12_sym[:, mid_x : mid_x + use_w] = mirrored[:, :use_w]
-            eye_blend = np.clip((fh * 0.64 - yy) / 28.0, 0.0, 1.0) * np.clip((yy - fh * 0.34) / 22.0, 0.0, 1.0)
-            f14_face = f14_face * (1.0 - eye_blend[:, :, None]) + f12_sym * eye_blend[:, :, None]
-            rel_14 = "assets/expressions/expr_upper_c14.png"
-            staged_files[rel_14] = png_bytes(extract_upper_expression_rgba(f14_face, head_alpha, manifest))
-            compiled_overlays["c14"] = rel_14
+        # Synthesize legacy C14 (cozy closed lids) & C16 (cold shadow) ONLY in legacy mode (no V3 expression plan)
+        if plan is None:
+            fh, fw = fr["h"], fr["w"]
+            yy, _ = np.mgrid[0:fh, 0:fw].astype(np.float32)
+            if "c12" in cal_faces and "c09" in cal_faces:
+                mid_x = int(round(manifest["head_center"][0] - fr["x0"]))
+                f14_face = cal_faces["c09"].copy()
+                f12_face = cal_faces["c12"]
+                f12_sym = f12_face.copy()
+                mirrored = f12_face[:, :mid_x][:, ::-1]
+                use_w = min(fw - mid_x, mirrored.shape[1])
+                f12_sym[:, mid_x : mid_x + use_w] = mirrored[:, :use_w]
+                eye_blend = np.clip((fh * 0.64 - yy) / 28.0, 0.0, 1.0) * np.clip((yy - fh * 0.34) / 22.0, 0.0, 1.0)
+                f14_face = f14_face * (1.0 - eye_blend[:, :, None]) + f12_sym * eye_blend[:, :, None]
+                rel_14 = "assets/expressions/expr_upper_c14.png"
+                staged_files[rel_14] = png_bytes(extract_upper_expression_rgba(f14_face, head_alpha, manifest))
+                compiled_overlays["c14"] = rel_14
 
-        if "c10" in cal_faces and "c06" in cal_faces:
-            f10_face = cal_faces["c10"].copy()
-            dread_delta = np.minimum(0.0, cal_faces["c06"] - head_face_rgb)
-            shadow_w = np.clip((fh * 0.56 - yy) / 56.0, 0.0, 1.0) * np.clip((yy - fh * 0.16) / 28.0, 0.0, 1.0)
-            f16_face = np.clip(f10_face + dread_delta * (shadow_w[:, :, None] * 0.65), 0.0, 255.0)
-            rel_16 = "assets/expressions/expr_upper_c16.png"
-            staged_files[rel_16] = png_bytes(extract_upper_expression_rgba(f16_face, head_alpha, manifest))
-            compiled_overlays["c16"] = rel_16
+            if "c10" in cal_faces and "c06" in cal_faces:
+                f10_face = cal_faces["c10"].copy()
+                dread_delta = np.minimum(0.0, cal_faces["c06"] - head_face_rgb)
+                shadow_w = np.clip((fh * 0.56 - yy) / 56.0, 0.0, 1.0) * np.clip((yy - fh * 0.16) / 28.0, 0.0, 1.0)
+                f16_face = np.clip(f10_face + dread_delta * (shadow_w[:, :, None] * 0.65), 0.0, 255.0)
+                rel_16 = "assets/expressions/expr_upper_c16.png"
+                staged_files[rel_16] = png_bytes(extract_upper_expression_rgba(f16_face, head_alpha, manifest))
+                compiled_overlays["c16"] = rel_16
 
     # Stage updated rig_manifest.json + brand-new runtime-ready expressions_rig.json
     new_manifest = json.loads(json.dumps(manifest))
     new_manifest.setdefault("mouth", {})["visemes"] = visemes_map
     staged_files["assets/rig_manifest.json"] = (json.dumps(new_manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
-    expr_rig = build_expressions_rig_json(char_id, new_manifest, compiled_overlays, set(visemes_map.keys()))
+    if plan is not None:
+        tools_dir = Path(__file__).resolve().parent
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from persona_architect import compile_expression_plan_to_rig
+        expr_rig = compile_expression_plan_to_rig(
+            plan,
+            char_id=char_id,
+            compiled_overlays=compiled_overlays,
+            available_mouths=set(visemes_map.keys()),
+            include_uncompiled_as_procedural=include_uncompiled_procedural,
+        )
+    else:
+        expr_rig = build_expressions_rig_json(char_id, new_manifest, compiled_overlays, set(visemes_map.keys()))
     staged_files["expressions_rig.json"] = (json.dumps(expr_rig, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
     # Atomic commit with guaranteed full rollback on ANY write/lock failure!
@@ -718,6 +862,8 @@ def patch_character_expressions(
         "ok": True,
         "character_id": char_id,
         "char_dir": str(cdir),
+        "plan_used": str(resolved_plan_path) if resolved_plan_path else "",
+        "asset_mode": expr_rig.get("asset_mode", "stage0_overlays"),
         "overlays_compiled": len(compiled_overlays),
         "presets_written": len(expr_rig["presets"]),
         "expressions_rig": str(cdir / "expressions_rig.json"),
@@ -727,10 +873,12 @@ def patch_character_expressions(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Compile Stage-0 2x2 expression grids into pixel-locked V2.5 runtime assets")
+    ap = argparse.ArgumentParser(description="Compile Stage-0 2x2 or single-image expressions into pixel-locked V2.5/V3 runtime assets")
     ap.add_argument("--char", required=True, help="Character ID under runtime/characters/<char>")
-    ap.add_argument("--stage0-dir", required=True, help="Directory containing batch1_raw.png (and optional batch2/3)")
-    ap.add_argument("--char-dir", default="", help="Optional explicit path to compiled V2.5 character folder")
+    ap.add_argument("--stage0-dir", required=True, help="Directory containing 2x2 grids or single-expression images")
+    ap.add_argument("--char-dir", default="", help="Optional explicit path to compiled character folder")
+    ap.add_argument("--plan", default="", help="Optional V3 expression_plan.json (auto-discovered if omitted)")
+    ap.add_argument("--include-uncompiled-procedural", action="store_true", help="Also write uncompiled plan entries as procedural presets")
     ap.add_argument("--skip-esrgan", action="store_true")
     ap.add_argument("--min-ncc", type=float, default=0.65)
     args = ap.parse_args()
@@ -740,8 +888,10 @@ def main() -> int:
             args.char,
             Path(args.stage0_dir).resolve(),
             char_dir=Path(args.char_dir).resolve() if args.char_dir else None,
+            plan_path=Path(args.plan).resolve() if args.plan else None,
             skip_esrgan=args.skip_esrgan,
             min_ncc=args.min_ncc,
+            include_uncompiled_procedural=bool(args.include_uncompiled_procedural),
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0

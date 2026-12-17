@@ -20,6 +20,7 @@ import mimetypes
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -37,6 +38,9 @@ except Exception:
 
 APP_ROOT = Path(__file__).resolve().parent
 REPO_ROOT = APP_ROOT.parent
+TOOLS_ROOT = REPO_ROOT / "tools"
+if str(TOOLS_ROOT) not in sys.path:
+    sys.path.insert(0, str(TOOLS_ROOT))
 CHARS_DIR = APP_ROOT / "characters"
 DATA_DIR = APP_ROOT / "data"
 TMP_TTS_DIR = Path(tempfile.gettempdir()) / "demon_workflow_v25_tts"
@@ -238,7 +242,7 @@ def classify_profile_status(profile: dict | None, *, file_exists: bool = True) -
     if any(m in blob for m in TEMPLATE_PLACEHOLDER_MARKERS):
         return "template"
     pers = profile.get("personality")
-    if isinstance(pers, dict) and (pers.get("archetype") or pers.get("traits") or pers.get("system_prompt_template")):
+    if isinstance(pers, dict) and (pers.get("archetype") or pers.get("traits") or pers.get("core_traits") or pers.get("system_prompt_template")):
         return "custom"
     return "missing"
 
@@ -756,13 +760,23 @@ def build_character_system_prompt(char_id: str, profile: dict, expr_rig: dict | 
     lore = profile.get("lore_and_relationships", {}) if isinstance(profile.get("lore_and_relationships"), dict) else {}
     speech = pers.get("speech_style", {}) if isinstance(pers.get("speech_style"), dict) else {}
     archetype = pers.get("archetype", f"{name_zh} 2.5D 桌面陪伴角色")
-    traits = "；".join(str(x) for x in (pers.get("traits") or []))
+    traits_list = pers.get("core_traits") or pers.get("traits") or []
+    traits = "；".join(str(x) for x in traits_list)
     habits = " / ".join(str(x) for x in (speech.get("verbal_habits") or []))
+    habit_rule = str(speech.get("habit_frequency_rule") or "低频自然点缀，避免在每句话中机械重复口癖或无意义卖萌").strip()
+    rhythm = str(speech.get("sentence_rhythm") or "").strip()
+    forbidden_cliches = [str(x) for x in (speech.get("forbidden_cliches") or []) if str(x).strip()]
     tone = str(speech.get("tone") or "").strip()
-    address_as = str(speech.get("address_user_as") or "").strip()
+    rel_obj = profile.get("user_relationship") if isinstance(profile.get("user_relationship"), dict) else {}
+    address_as = str(speech.get("address_user_as") or rel_obj.get("address_user_as") or "").strip()
     base_tpl = str(pers.get("system_prompt_template") or "").strip()
+    cmeta = profile.get("creation_meta") if isinstance(profile.get("creation_meta"), dict) else {}
 
     lore_lines = []
+    if cmeta.get("is_original"):
+        lore_lines.append("【原创声明】你是原创角色（无官方原作），严禁虚构官方原作名称、发行年份、制作公司或声优。")
+    if isinstance(profile.get("reference_inspiration"), dict) and profile["reference_inspiration"].get("references"):
+        lore_lines.append("【灵感边界】参考角色仅作为抽象性格与情绪表达灵感，严禁自称参考角色、提及参考角色姓名/服饰或复读其原作专属台词库。")
     if lore.get("source_work"):
         lore_lines.append(f"作品/设定出处：{lore['source_work']}")
     if lore.get("worldview"):
@@ -779,40 +793,78 @@ def build_character_system_prompt(char_id: str, profile: dict, expr_rig: dict | 
     if lore.get("signature_gags"):
         lore_lines.append("标志性梗与习惯：" + "；".join(str(x) for x in lore["signature_gags"]))
 
+    contrast = pers.get("contrast") if isinstance(pers.get("contrast"), dict) else {}
+    if contrast.get("surface") or contrast.get("inner"):
+        lore_lines.append(f"性格反差：外在「{contrast.get('surface', '')}」 / 内在「{contrast.get('inner', '')}」")
     likes = pers.get("likes") or lore.get("likes") or []
     dislikes = pers.get("dislikes") or lore.get("dislikes") or []
+    p_habits = pers.get("habits") or []
+    flaws = pers.get("flaws") or []
     boundaries = pers.get("boundaries") or pers.get("ooc_rules") or profile.get("ooc_boundaries") or []
     if likes:
         lore_lines.append("角色喜好：" + "、".join(str(x) for x in likes))
     if dislikes:
         lore_lines.append("角色厌恶：" + "、".join(str(x) for x in dislikes))
+    if p_habits:
+        lore_lines.append("日常习惯：" + "；".join(str(x) for x in p_habits))
+    if flaws:
+        lore_lines.append("真实小缺点：" + "；".join(str(x) for x in flaws))
+    if rel_obj.get("role") or rel_obj.get("dynamic"):
+        lore_lines.append(f"与用户关系：{rel_obj.get('role', '')}（距离感：{rel_obj.get('distance', '自然')}；相处：{rel_obj.get('dynamic', '')}）")
     if boundaries:
         lore_lines.append("不可 OOC 底线：" + "；".join(str(x) for x in boundaries))
     if tone:
         lore_lines.append(f"语气风格：{tone}")
+    if rhythm:
+        lore_lines.append(f"句式节奏：{rhythm}")
     if address_as:
         lore_lines.append(f"默认称呼对方：{address_as}")
+    lore_lines.append(f"口癖使用约束：{habit_rule}")
+    if forbidden_cliches:
+        lore_lines.append("禁止使用的套路：" + "、".join(forbidden_cliches))
 
-    # Include concise few-shot sample lines from interaction_reactions & sample_dialogues
+    shifts = profile.get("emotional_speech_shifts") if isinstance(profile.get("emotional_speech_shifts"), dict) else {}
+    shift_parts = []
+    for sk, slbl in (("daily", "日常"), ("excited", "开心"), ("serious", "认真"), ("comfort", "安慰"), ("tired", "疲惫"), ("annoyed", "不满"), ("shy", "害羞")):
+        sv = str(shifts.get(sk) or "").strip()
+        if sv:
+            shift_parts.append(f"  - {slbl}：{sv}")
+    if shift_parts:
+        lore_lines.append("不同情境下的语言变化（必须真实区分，禁止千篇一律）：\n" + "\n".join(shift_parts))
+
+    # Include concise few-shot sample lines from situational_reactions, interaction_reactions & sample_dialogues
     reactions = profile.get("interaction_reactions") if isinstance(profile.get("interaction_reactions"), dict) else {}
+    sit_reactions = profile.get("situational_reactions") if isinstance(profile.get("situational_reactions"), dict) else {}
     sample_lines = []
-    for rk, rlabel in (("head_pat", "被摸头"), ("poke", "被戳一戳"), ("idle_long", "久未互动")):
-        rv = reactions.get(rk)
-        if isinstance(rv, dict) and rv.get("sample_lines"):
-            sample_lines.append(f"  - {rlabel}示例：「{rv['sample_lines'][0]}」")
+    for rk, rlabel in (("serious", "认真"), ("comfort", "安慰"), ("tired", "疲惫"), ("head_pat", "被摸头"), ("poke", "被戳一戳"), ("idle_long", "久未互动")):
+        rv = sit_reactions.get(rk) if isinstance(sit_reactions.get(rk), dict) else reactions.get(rk)
+        if isinstance(rv, dict):
+            s_arr = rv.get("sample_lines") or []
+            intent = str(rv.get("intent") or "").strip()
+            if s_arr:
+                sample_lines.append(f"  - {rlabel}（{intent or '参考'}）：「{s_arr[0]}」")
+            elif intent:
+                sample_lines.append(f"  - {rlabel}：{intent}")
     for ex in (profile.get("sample_dialogues") or [])[:3]:
         if isinstance(ex, dict) and ex.get("user") and ex.get("assistant"):
             sample_lines.append(f"  - 用户「{ex['user']}」→ 回复「{ex['assistant']}」")
     if sample_lines:
-        lore_lines.append("语气参考示例：\n" + "\n".join(sample_lines))
+        lore_lines.append("情境反应与语气参考：\n" + "\n".join(sample_lines))
 
     lore_block = "\n".join(lore_lines)
 
     presets = (expr_rig or {}).get("presets", {})
     if presets:
         expr_ids = list(presets.keys())
-        expr_lines = [f"  - {k}（{v.get('label', k)}）：{v.get('desc', '')}" for k, v in presets.items()]
-        expr_block = "\n专属表情清单（action 字段必须从以下精确 ID 中选一个）：\n" + "\n".join(expr_lines)
+        expr_lines = []
+        for k, v in presets.items():
+            cat = v.get("category")
+            cat_tag = f"[{cat}] " if cat else ""
+            trigs = v.get("trigger_conditions")
+            trig_txt = ("；触发：" + "、".join(str(x) for x in trigs[:2])) if isinstance(trigs, list) and trigs else ""
+            st = v.get("speechTone") or "neutral"
+            expr_lines.append(f"  - {k}（{cat_tag}{v.get('label', k)}，语气:{st}）：{v.get('desc', '')}{trig_txt}")
+        expr_block = "\n当前角色真实可用的专属表情清单（action 与 beats[].action 必须严格从以下精确 ID 中选择）：\n" + "\n".join(expr_lines)
     else:
         expr_ids = [f"e{i:02d}" for i in range(1, 17)]
         expr_block = ""
@@ -820,16 +872,19 @@ def build_character_system_prompt(char_id: str, profile: dict, expr_rig: dict | 
     prompt = f"""你是 2.5D 桌面陪伴角色「{name_zh}」（定位：{archetype}）。
 {lore_block}
 性格特点：{traits}
-标志性口癖参考：{habits}
+标志性表达参考（低频使用，切勿每句硬塞）：{habits}
 额外要求：{base_tpl}
 {expr_block}
 
 严格输出格式（仅输出纯 JSON，不要任何 Markdown 代码块或多余说明）：
 {{
-  "reply": "1-2句自然鲜活的中文台词，严禁包含括号动作描写或旁白",
+  "reply": "1-3句自然鲜活的中文台词，严禁包含括号动作描写、旁白或无意义卖萌；需真实贴合当前情境（日常/认真/安慰/疲惫）",
   "reply_ja": "将 reply 翻译为自然贴合角色语气的简短日语（供 VOICEVOX 朗读）",
-  "action": "从以下允许表情 ID 中精准选一个：{', '.join(expr_ids)}",
+  "action": "主表情 ID（必须从以下精确 ID 中选一个：{', '.join(expr_ids)}）",
   "mood": "neutral | shy | angry | sad 四选一",
+  "beats": [
+    {{"text": "本段台词（可按语气转折拆为 1-3 段，拼接后应与 reply 一致）", "action": "本段对应的精确表情 ID", "tone": "neutral | happy | soft | angry | flustered | cry"}}
+  ],
   "memory_to_save": "若用户本轮明确透露了值得长期记住的新事实/喜好/称呼/约定，填简短一句中文（否则留空字符串）"
 }}
 """
@@ -861,8 +916,14 @@ class StandaloneCharacterBrain:
         self.mock = bool(cfg["mock"])
 
         # Offline mock mode defaults to mute (ZERO outbound network calls!) unless explicitly requested
+        v_primary = str((voice_cfg or {}).get("primary_engine") or "").strip().lower()
         if voice_mode is None:
-            self.voice_mode = "mute" if self.mock else "edge_tts"
+            if self.mock:
+                self.voice_mode = "mute"
+            elif v_primary in VALID_VOICE_MODES:
+                self.voice_mode = v_primary
+            else:
+                self.voice_mode = "edge_tts"
         elif voice_mode in VALID_VOICE_MODES:
             self.voice_mode = "mute" if (self.mock and not self.allow_mock_tts) else voice_mode
         else:
@@ -870,25 +931,88 @@ class StandaloneCharacterBrain:
 
         self.system_prompt, self.allowed_list = build_character_system_prompt(char_id, profile, expr_rig)
         self.allowed_set = set(self.allowed_list)
-        self.fallback_action = (expr_rig or {}).get("default_preset") or self.allowed_list[0]
+        self.allowed_lower_map = {k.lower(): k for k in self.allowed_list}
+        def_p = (expr_rig or {}).get("default_preset")
+        self.fallback_action = def_p if def_p in self.allowed_set else self.allowed_list[0]
 
-        vv = (voice_cfg or {}).get("voicevox", {})
-        self.voicevox_url = str(vv.get("base_url") or "http://127.0.0.1:50021").rstrip("/")
+        if isinstance(voice_cfg, dict) and voice_cfg.get("cloning_allowed") is True:
+            raise ValueError("Voice cloning is disabled (`cloning_allowed` must be false).")
+        vv = (voice_cfg or {}).get("voicevox", {}) if isinstance((voice_cfg or {}).get("voicevox"), dict) else {}
+        self.voicevox_url = str(vv.get("base_url") or vv.get("endpoint") or "http://127.0.0.1:50021").rstrip("/")
         self.voicevox_speaker_id = int(vv.get("speaker_id", 2))
-        et = (voice_cfg or {}).get("edge_tts", {})
+        self.voicevox_speed = float(vv.get("speed_scale", 1.0))
+        self.voicevox_pitch = float(vv.get("pitch_scale", 0.0))
+        self.voicevox_intonation = float(vv.get("intonation_scale", 1.0))
+        et = (voice_cfg or {}).get("edge_tts", {}) if isinstance((voice_cfg or {}).get("edge_tts"), dict) else {}
         self.tts_voice = str(et.get("voice") or "zh-CN-XiaoxiaoNeural")
         self.tts_rate = str(et.get("rate") or "+0%")
         self.tts_pitch = str(et.get("pitch") or "+0Hz")
+        self.selected_voice_id = str((voice_cfg or {}).get("selected_voice_id") or (f"ja_voicevox:{self.voicevox_speaker_id}" if self.voice_mode == "ja_voicevox" else (f"edge_tts:{self.tts_voice}" if self.voice_mode == "edge_tts" else "mute:silent")))
+        self.voice_candidates = list((voice_cfg or {}).get("candidates") or [])
 
         self._lock = threading.RLock()
         self._history: list[dict[str, str]] = []
         self.current_mood = "neutral"
         self.profile_status = classify_profile_status(profile)
 
+    def _resolve_action(self, raw_act: str | None) -> str:
+        s = str(raw_act or "").strip()
+        if s in self.allowed_set:
+            return s
+        low = s.lower()
+        if low in self.allowed_lower_map:
+            return self.allowed_lower_map[low]
+        return self.fallback_action
+
+    def _find_preset_by_tags(self, preferred_tags: list[str], fallback: str | None = None) -> str:
+        presets = (self.expr_rig or {}).get("presets") or {}
+        for tag in preferred_tags:
+            tlow = tag.lower()
+            for k, v in presets.items():
+                if not isinstance(v, dict):
+                    continue
+                tags = {str(x).lower() for x in (v.get("semantic_tags") or [])}
+                if tlow in tags:
+                    return k
+        for tag in preferred_tags:
+            tlow = tag.lower()
+            for k, v in presets.items():
+                if not isinstance(v, dict):
+                    continue
+                blob = f"{k} {v.get('label', '')} {v.get('desc', '')} {v.get('speechTone', '')}".lower()
+                if tlow in blob:
+                    return k
+        return fallback or self.fallback_action
+
+    def _apply_voice_candidate(self, cand: dict) -> None:
+        eng = str(cand.get("engine") or "mute").strip().lower()
+        pros = cand.get("recommended_prosody") if isinstance(cand.get("recommended_prosody"), dict) else {}
+        if eng == "edge_tts":
+            if cand.get("voice"):
+                self.tts_voice = str(cand["voice"])
+            if pros.get("rate"):
+                self.tts_rate = str(pros["rate"])
+            if pros.get("pitch"):
+                self.tts_pitch = str(pros["pitch"])
+        elif eng == "ja_voicevox":
+            if cand.get("speaker_id") is not None:
+                self.voicevox_speaker_id = int(cand["speaker_id"])
+            if pros.get("speed_scale") is not None:
+                self.voicevox_speed = float(pros["speed_scale"])
+            if pros.get("pitch_scale") is not None:
+                self.voicevox_pitch = float(pros["pitch_scale"])
+            if pros.get("intonation_scale") is not None:
+                self.voicevox_intonation = float(pros["intonation_scale"])
+        if eng in VALID_VOICE_MODES and not (self.mock and not self.allow_mock_tts):
+            self.voice_mode = eng
+        self.selected_voice_id = str(cand.get("id") or f"{eng}:selected")
+
     def health(self) -> dict:
         with self._lock:
             turns = len(self._history) // 2
             mood = self.current_mood
+        cmeta = self.profile.get("creation_meta") if isinstance(self.profile.get("creation_meta"), dict) else {}
+        idle_cfg = self.profile.get("idle_and_proactivity") if isinstance(self.profile.get("idle_and_proactivity"), dict) else {}
         return {
             "status": "ok",
             "provider": self.provider,
@@ -899,8 +1023,16 @@ class StandaloneCharacterBrain:
             "memory_turns": turns,
             "current_mood": mood,
             "voice_mode": self.voice_mode,
+            "selected_voice_id": self.selected_voice_id,
+            "tts_voice": self.tts_voice,
+            "tts_rate": self.tts_rate,
+            "tts_pitch": self.tts_pitch,
+            "voice_candidates_count": len(self.voice_candidates),
             "edge_tts_available": edge_tts is not None,
             "profile_status": self.profile_status,
+            "creation_mode": cmeta.get("mode", "legacy"),
+            "idle_config": idle_cfg,
+            "expression_count": len(self.allowed_list),
         }
 
     def reset(self) -> dict:
@@ -914,7 +1046,7 @@ class StandaloneCharacterBrain:
             "model": self.model,
             "messages": messages,
             "temperature": 0.85,
-            "max_tokens": 220,
+            "max_tokens": 420,
             "response_format": {"type": "json_object"},
         }
         req = urllib.request.Request(
@@ -939,31 +1071,74 @@ class StandaloneCharacterBrain:
     ) -> dict:
         name = self.profile.get("display_name", {}).get("zh", self.char_id)
         habits = self.profile.get("personality", {}).get("speech_style", {}).get("verbal_habits", [])
-        presets = list(self.allowed_list)
-        pick = lambda idx: presets[idx] if idx < len(presets) else self.fallback_action
+        sit = self.profile.get("situational_reactions") if isinstance(self.profile.get("situational_reactions"), dict) else {}
+        ir = self.profile.get("interaction_reactions") if isinstance(self.profile.get("interaction_reactions"), dict) else {}
         recalled = recalled_memories or []
         up = user_profile or {}
 
+        def _sit_line(key: str, default_line: str) -> str:
+            for src in (sit.get(key), ir.get(key)):
+                if isinstance(src, dict) and src.get("sample_lines"):
+                    return str(src["sample_lines"][0])
+            return default_line
+
+        def _sit_act(key: str, rig_key: str, tags: list[str]) -> str:
+            for src in (sit.get(key), ir.get(key)):
+                if isinstance(src, dict) and src.get("preferred_expression"):
+                    cand = self._resolve_action(src["preferred_expression"])
+                    if cand in self.allowed_set:
+                        return cand
+            rk = (self.expr_rig or {}).get(rig_key)
+            if rk and rk in self.allowed_set:
+                return rk
+            return self._find_preset_by_tags(tags)
+
+        def _pack(reply: str, reply_ja: str, act: str, mood: str, beats: list[dict] | None = None) -> dict:
+            a = self._resolve_action(act)
+            if not beats:
+                beats = [{"text": reply, "action": a, "tone": mood if mood in ("neutral", "soft", "angry") else "neutral"}]
+            return {"reply": reply, "reply_ja": reply_ja, "action": a, "mood": mood, "beats": beats, "memory_to_save": ""}
+
         if "摸" in msg or "揉" in msg:
-            return {"reply": f"嗯……{name}觉得头顶暖暖的，再多摸一会儿也没关系哦。", "reply_ja": "うん……なんだか落ち着くね。", "action": (self.expr_rig or {}).get("headrub_preset") or pick(3), "mood": "shy", "memory_to_save": ""}
+            act = _sit_act("head_pat", "headrub_preset", ["headrub", "bliss", "shy", "comfort", "happy"])
+            return _pack(_sit_line("head_pat", f"嗯……{name}觉得头顶暖暖的，再多摸一会儿也没关系哦。"), "うん……なんだか落ち着くね。", act, "shy")
         if "戳" in msg:
-            return {"reply": "别一直戳我啦，你今天很闲吗？", "reply_ja": "あんまりつつかないでよ。", "action": pick(min(5, len(presets) - 1)), "mood": "angry", "memory_to_save": ""}
+            act = _sit_act("poke", "poke_preset", ["poke", "annoyed", "pout", "deadpan", "tease", "surprised"])
+            return _pack(_sit_line("poke", "别一直戳我啦，你今天很闲吗？"), "あんまりつつかないでよ。", act, "angry")
+        if any(w in msg for w in ("累", "疲惫", "熬夜", "加班", "困")):
+            a1 = _sit_act("tired", "", ["tired", "sleepy", "worried", "comfort"])
+            a2 = self._find_preset_by_tags(["comfort", "gentle", "soft"], a1)
+            line = _sit_line("tired", "听起来已经很累了，先别硬撑着了。")
+            if a2 != a1:
+                seg2 = "去喝口温水，早点歇一会儿吧。"
+                return _pack(f"{line}{seg2}", "お疲れさま、少し休もうね。", a1, "sad", [
+                    {"text": line, "action": a1, "tone": "soft"},
+                    {"text": seg2, "action": a2, "tone": "soft"},
+                ])
+            return _pack(line, "お疲れさま、少し休もうね。", a1, "sad")
+        if any(w in msg for w in ("难过", "伤心", "沮丧", "焦虑", "失败", "压力")):
+            act = _sit_act("comfort", "", ["comfort", "gentle", "soft", "worried"])
+            return _pack(_sit_line("comfort", "先不用急着硬撑，我陪你缓一会儿吧。"), "無理しなくていいよ、そばにいるから。", act, "sad")
+        if any(w in msg for w in ("认真", "正事", "建议", "帮我想", "计划")):
+            act = _sit_act("serious", "", ["serious", "focus", "think"])
+            return _pack(_sit_line("serious", "好，我们先把最关键的部分理清楚吧。"), "うん、大事なところから整理しよう。", act, "neutral")
         if _is_question_like(msg) and re.search(r"(喜欢|爱吃|爱喝|偏好|favorite|like)", msg, re.IGNORECASE):
             prefs = list(up.get("preferences") or []) + [m["content"] for m in recalled if m.get("category") == "preference"]
             if prefs:
-                return {"reply": f"我当然记得呀，你之前说过你{prefs[0]}！", "reply_ja": "もちろん覚えてるよ！", "action": pick(min(2, len(presets) - 1)), "mood": "neutral", "memory_to_save": ""}
+                return _pack(f"我当然记得呀，你之前说过你{prefs[0]}！", "もちろん覚えてるよ！", self._find_preset_by_tags(["happy", "smile"]), "neutral")
         if _is_question_like(msg) and re.search(r"(讨厌|不喜欢|过敏|忌口)", msg):
             dis = list(up.get("dislikes") or []) + [m["content"] for m in recalled if m.get("category") == "dislike"]
             if dis:
-                return {"reply": f"我记着呢，你{dis[0]}，我会注意的。", "reply_ja": "ちゃんと覚えてるから安心してね。", "action": pick(min(1, len(presets) - 1)), "mood": "neutral", "memory_to_save": ""}
+                return _pack(f"我记着呢，你{dis[0]}，我会注意的。", "ちゃんと覚えてるから安心してね。", self._find_preset_by_tags(["listen", "neutral"]), "neutral")
         if _is_question_like(msg) and re.search(r"(我叫|我是谁|名字|称呼)", msg) and up.get("name"):
-            return {"reply": f"怎么会忘呢，你就是{up['name']}呀！", "reply_ja": "忘れるわけないよ！", "action": pick(min(2, len(presets) - 1)), "mood": "neutral", "memory_to_save": ""}
+            return _pack(f"怎么会忘呢，你就是{up['name']}呀！", "忘れるわけないよ！", self._find_preset_by_tags(["happy", "smile"]), "neutral")
         if any(w in msg for w in ("记住", "记一下", "别忘了")):
-            return {"reply": "好呀，我已经认真记进长期记忆库里啦！", "reply_ja": "うん、しっかり覚えておいたよ！", "action": pick(min(2, len(presets) - 1)), "mood": "neutral", "memory_to_save": ""}
-        if any(w in msg for w in ("开心", "棒", "喜欢", "厉害")):
-            return {"reply": "被你这么一夸，心情都跟着亮起来了呢！", "reply_ja": "そう言われると嬉しいな！", "action": pick(min(2, len(presets) - 1)), "mood": "neutral", "memory_to_save": ""}
+            return _pack("好呀，我已经认真记进长期记忆库里啦！", "うん、しっかり覚えておいたよ！", self._find_preset_by_tags(["happy", "listen"]), "neutral")
+        if any(w in msg for w in ("开心", "棒", "喜欢", "厉害", "谢谢")):
+            act = _sit_act("praise", "", ["happy", "grin", "warm", "shy"])
+            return _pack(_sit_line("praise", "被你这么一夸，心情都跟着亮起来了呢！"), "そう言われると嬉しいな！", act, "neutral")
         line = habits[0] if habits else f"你好呀，我是 {name}（离线零联网演示模式；配置 .env 密钥后即可接入真实 AI 对话）。"
-        return {"reply": line, "reply_ja": "こんにちは、準備できてるよ。", "action": pick(min(1, len(presets) - 1)), "mood": "neutral", "memory_to_save": ""}
+        return _pack(line, "こんにちは、準備できてるよ。", _sit_act("daily", "default_preset", ["neutral", "daily"]), "neutral")
 
     def _parse_json(self, raw: str) -> dict:
         txt = raw.strip()
@@ -976,46 +1151,127 @@ class StandaloneCharacterBrain:
             obj = json.loads(m.group(0)) if m else {"reply": txt[:120], "action": self.fallback_action, "mood": "neutral"}
         reply = STAGE_DIR_RE.sub("", str(obj.get("reply", ""))).strip() or "……"
         reply_ja = str(obj.get("reply_ja", "")).strip()
-        act = str(obj.get("action", self.fallback_action)).strip().lower()
-        if act not in self.allowed_set:
-            act = self.fallback_action
+        act = self._resolve_action(obj.get("action"))
         mood = str(obj.get("mood", "neutral")).strip().lower()
         if mood not in ("neutral", "shy", "angry", "sad"):
             mood = "neutral"
         mem_save = str(obj.get("memory_to_save") or "").strip()
         if len(mem_save) > 100 or _is_question_like(mem_save):
             mem_save = ""
-        return {"reply": reply, "reply_ja": reply_ja, "action": act, "mood": mood, "memory_to_save": mem_save}
 
-    def _synth_edge_tts(self, text: str) -> str:
+        raw_beats = obj.get("beats") if isinstance(obj.get("beats"), list) else []
+        beats: list[dict] = []
+        valid_tones = {"neutral", "happy", "soft", "angry", "flustered", "cry"}
+        for b in raw_beats[:4]:
+            if not isinstance(b, dict):
+                continue
+            btxt = STAGE_DIR_RE.sub("", str(b.get("text") or b.get("segment") or "")).strip()
+            if not btxt:
+                continue
+            bact = self._resolve_action(b.get("action") or act)
+            btone = str(b.get("tone") or "neutral").strip().lower()
+            if btone not in valid_tones:
+                btone = "neutral"
+            beats.append({"text": btxt, "action": bact, "tone": btone})
+        if not beats:
+            beats = [{"text": reply, "action": act, "tone": "neutral"}]
+        elif not obj.get("action") and beats:
+            act = beats[0]["action"]
+        return {"reply": reply, "reply_ja": reply_ja, "action": act, "mood": mood, "beats": beats, "memory_to_save": mem_save}
+
+    def _build_timed_choreography(self, parsed: dict, audio_duration_s: float) -> dict:
+        presets = (self.expr_rig or {}).get("presets") or {}
+        act = self._resolve_action(parsed.get("action"))
+        mood = str(parsed.get("mood") or "neutral")
+        reply = str(parsed.get("reply") or "")
+        raw_beats = list(parsed.get("beats") or [{"text": reply, "action": act, "tone": "neutral"}])
+        audio_synced = bool(audio_duration_s > 0.25)
+        total_speech_s = float(audio_duration_s) if audio_synced else max(1.5, min(7.0, len(reply) * 0.16))
+
+        weights = [max(2.0, float(len(re.sub(r"\s+", "", str(b.get("text", "")))))) for b in raw_beats]
+        w_sum = sum(weights) or 1.0
+        timed_beats: list[dict] = []
+        cursor = 0.0
+        for idx, (b, w) in enumerate(zip(raw_beats, weights)):
+            bact = self._resolve_action(b.get("action") or act)
+            pinfo = presets.get(bact) if isinstance(presets.get(bact), dict) else {}
+            pmot = pinfo.get("motion") if isinstance(pinfo.get("motion"), dict) else {}
+            pvs = pinfo.get("voice_style") if isinstance(pinfo.get("voice_style"), dict) else {}
+            dur = (total_speech_s - cursor) if idx == len(raw_beats) - 1 else max(0.45, total_speech_s * (w / w_sum))
+            dur = max(0.35, round(dur, 3))
+            start_s = round(cursor, 3)
+            end_s = round(min(total_speech_s, cursor + dur), 3) if idx < len(raw_beats) - 1 else round(total_speech_s, 3)
+            timed_beats.append({
+                "index": idx,
+                "text": str(b.get("text", "")),
+                "expression": bact,
+                "tone": str(b.get("tone") or pvs.get("speechTone") or "neutral"),
+                "start_s": start_s,
+                "end_s": end_s,
+                "duration_s": round(max(0.35, end_s - start_s), 3),
+                "start_ratio": round(start_s / max(0.1, total_speech_s), 4),
+                "end_ratio": round(end_s / max(0.1, total_speech_s), 4),
+                "impulse_rot": float(pmot.get("impulse_rot", 0.12 if mood == "shy" else (-0.08 if idx == 0 else 0.0))),
+                "impulse_bounce": float(pmot.get("impulse_bounce", 45.0 if idx == 0 else 20.0)),
+                "particles": pmot.get("particles") if "particles" in pmot else ("headrub" if idx == 0 and mood in ("shy",) else None),
+            })
+            cursor = end_s
+
+        first = timed_beats[0]
+        return {
+            "expression": first["expression"],
+            "duration_s": round(max(4.5, total_speech_s + 1.0), 3),
+            "speech_duration_s": round(total_speech_s, 3),
+            "audio_synced": audio_synced,
+            "particles": first["particles"],
+            "impulse_rot": first["impulse_rot"],
+            "impulse_bounce": first["impulse_bounce"],
+            "beats": timed_beats,
+        }
+
+    def _synth_edge_tts(self, text: str, *, rate_delta: str = "+0%", pitch_delta: str = "+0Hz") -> tuple[str, float]:
         if edge_tts is None or not text.strip():
-            return ""
+            return "", 0.0
+        try:
+            from voice_matcher import combine_pitch, combine_rate, get_audio_duration_s
+            eff_rate = combine_rate(self.tts_rate, rate_delta)
+            eff_pitch = combine_pitch(self.tts_pitch, pitch_delta)
+        except Exception:
+            eff_rate, eff_pitch = self.tts_rate, self.tts_pitch
+            get_audio_duration_s = lambda _p: 0.0  # type: ignore
         TMP_TTS_DIR.mkdir(parents=True, exist_ok=True)
         out = TMP_TTS_DIR / f"tts_{int(time.time() * 1000)}.mp3"
         try:
             async def _run():
-                comm = edge_tts.Communicate(text, voice=self.tts_voice, rate=self.tts_rate, pitch=self.tts_pitch)
-                await comm.save(str(out))
+                comm = edge_tts.Communicate(text, voice=self.tts_voice, rate=eff_rate, pitch=eff_pitch)
+                await asyncio.wait_for(comm.save(str(out)), timeout=20.0)
             asyncio.run(_run())
             if out.is_file() and out.stat().st_size > 200:
-                return str(out)
+                return str(out), float(get_audio_duration_s(out))
         except Exception:
             pass
-        return ""
+        return "", 0.0
 
-    def _synth_voicevox(self, text_ja: str) -> str:
+    def _synth_voicevox(self, text_ja: str) -> tuple[str, float]:
         if not text_ja.strip():
-            return ""
+            return "", 0.0
+        try:
+            from voice_matcher import get_audio_duration_s
+        except Exception:
+            get_audio_duration_s = lambda _p: 0.0  # type: ignore
         TMP_TTS_DIR.mkdir(parents=True, exist_ok=True)
         out = TMP_TTS_DIR / f"vv_{int(time.time() * 1000)}.wav"
         try:
             q = urllib.parse.urlencode({"text": text_ja, "speaker": self.voicevox_speaker_id})
             req1 = urllib.request.Request(f"{self.voicevox_url}/audio_query?{q}", method="POST")
             with _LOOPBACK_OPENER.open(req1, timeout=6.0) as r1:
-                query_json = r1.read()
+                aq = json.loads(r1.read().decode("utf-8"))
+            aq["speedScale"] = self.voicevox_speed
+            aq["pitchScale"] = self.voicevox_pitch
+            aq["intonationScale"] = self.voicevox_intonation
             req2 = urllib.request.Request(
                 f"{self.voicevox_url}/synthesis?speaker={self.voicevox_speaker_id}",
-                data=query_json,
+                data=json.dumps(aq, ensure_ascii=False).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
@@ -1023,22 +1279,22 @@ class StandaloneCharacterBrain:
                 wav = r2.read()
             if len(wav) > 200:
                 out.write_bytes(wav)
-                return str(out)
+                return str(out), float(get_audio_duration_s(out))
         except Exception:
             pass
-        return ""
+        return "", 0.0
 
-    def _synthesize(self, reply_zh: str, reply_ja: str) -> tuple[str, str]:
+    def _synthesize(self, reply_zh: str, reply_ja: str, *, rate_delta: str = "+0%", pitch_delta: str = "+0Hz") -> tuple[str, str, float]:
         if self.voice_mode == "mute" or (self.mock and not self.allow_mock_tts):
-            return "", ""
+            return "", "", 0.0
         if self.voice_mode == "ja_voicevox":
-            wav = self._synth_voicevox(reply_ja or reply_zh)
+            wav, dur = self._synth_voicevox(reply_ja or reply_zh)
             if wav:
-                return wav, "voicevox"
-        mp3 = self._synth_edge_tts(reply_zh)
+                return wav, "voicevox", dur
+        mp3, dur = self._synth_edge_tts(reply_zh, rate_delta=rate_delta, pitch_delta=pitch_delta)
         if mp3:
-            return mp3, "edge_tts"
-        return "", ""
+            return mp3, "edge_tts", dur
+        return "", "", 0.0
 
     def build_messages(self, user_msg: str, memory_context: str = "") -> list[dict[str, str]]:
         """Assemble the outbound LLM messages with per-turn injected cross-session memory context."""
@@ -1071,8 +1327,22 @@ class StandaloneCharacterBrain:
             self._history.append({"role": "user", "content": user_msg})
             self._history.append({"role": "assistant", "content": json.dumps(parsed, ensure_ascii=False)})
             self._history = self._history[-20:]
-        ap, eng = ("", "") if skip_tts else self._synthesize(parsed["reply"], parsed["reply_ja"])
-        return {**parsed, "audio_path": ap, "tts_engine": eng, "voice_mode": self.voice_mode, "provider": self.provider}
+        presets = (self.expr_rig or {}).get("presets") or {}
+        pvs = (presets.get(parsed["action"]) or {}).get("voice_style") if isinstance(presets.get(parsed["action"]), dict) else {}
+        r_delta = str((pvs or {}).get("rate_delta") or "+0%")
+        p_delta = str((pvs or {}).get("pitch_delta") or "+0Hz")
+        ap, eng, dur_s = ("", "", 0.0) if skip_tts else self._synthesize(parsed["reply"], parsed["reply_ja"], rate_delta=r_delta, pitch_delta=p_delta)
+        choreo = self._build_timed_choreography(parsed, dur_s)
+        return {
+            **parsed,
+            "audio_path": ap,
+            "audio_duration_s": dur_s,
+            "tts_engine": eng,
+            "voice_mode": self.voice_mode,
+            "selected_voice_id": self.selected_voice_id,
+            "provider": self.provider,
+            "choreography": choreo,
+        }
 
 
 class CharacterPool:
@@ -1259,6 +1529,36 @@ def make_handler(pool: CharacterPool, vv_mgr: VoicevoxManager):
                 })
                 return
 
+            if path == "/api/brain/voices":
+                brain, _, prof, _ = pool.get(char_id)
+                try:
+                    from voice_matcher import discover_installed_voices, match_voices_for_profile
+                    allow_net = (not brain.mock) or brain.allow_mock_tts
+                    disc = discover_installed_voices(allow_network=allow_net, voicevox_url=brain.voicevox_url, probe_voicevox=allow_net)
+                    matched = match_voices_for_profile(prof, disc, top_k=6)
+                    cands = brain.voice_candidates if brain.voice_candidates else matched["candidates"]
+                    self._json(200, {
+                        "status": "ok",
+                        "character_id": brain.char_id,
+                        "cloning_allowed": False,
+                        "selected_voice_id": brain.selected_voice_id,
+                        "voice_mode": brain.voice_mode,
+                        "engines": disc["engines"],
+                        "candidates": cands,
+                        "discovered_candidates": matched["candidates"],
+                    })
+                except Exception as e:
+                    self._json(200, {
+                        "status": "ok",
+                        "character_id": brain.char_id,
+                        "cloning_allowed": False,
+                        "selected_voice_id": brain.selected_voice_id,
+                        "voice_mode": brain.voice_mode,
+                        "candidates": brain.voice_candidates,
+                        "error": str(e),
+                    })
+                return
+
             if path.startswith("/api/brain/audio/"):
                 fname = Path(unquote(path[len("/api/brain/audio/"):])).name
                 target = (tmp_resolved / fname).resolve()
@@ -1336,6 +1636,80 @@ def make_handler(pool: CharacterPool, vv_mgr: VoicevoxManager):
                 self._json(200, res)
                 return
 
+            if path == "/api/brain/voice_select":
+                brain, _, prof, _ = pool.get(char_id)
+                vid = str(req.get("voice_id") or "").strip()
+                persist = bool(req.get("persist", False))
+                if not vid:
+                    self._json(400, {"error": "missing_voice_id"})
+                    return
+                try:
+                    from voice_matcher import build_voice_config, discover_installed_voices, install_voice_config, match_voices_for_profile
+                    allow_net = (not brain.mock) or brain.allow_mock_tts
+                    cand = next((c for c in brain.voice_candidates if c.get("id") == vid), None)
+                    matched = None
+                    if cand is None:
+                        disc = discover_installed_voices(allow_network=False, voicevox_url=brain.voicevox_url, probe_voicevox=allow_net)
+                        matched = match_voices_for_profile(prof, disc, top_k=12)
+                        cand = next((c for c in matched["candidates"] if c.get("id") == vid or c.get("voice") == vid), None)
+                    if cand is None:
+                        self._json(404, {"error": "voice_candidate_not_found"})
+                        return
+                    with brain._lock:
+                        brain._apply_voice_candidate(cand)
+                    saved_to = ""
+                    if persist:
+                        if matched is None:
+                            matched = {"candidates": brain.voice_candidates or [cand], "recommended": cand}
+                        vcfg = build_voice_config(brain.char_id, prof, matched, selected_id=cand["id"], voicevox_url=brain.voicevox_url)
+                        inst = install_voice_config(vcfg, brain.char_id, runtime_chars_dir=pool.chars_dir)
+                        saved_to = inst.get("target", "")
+                    self._json(200, {
+                        "status": "ok",
+                        "character_id": brain.char_id,
+                        "selected_voice_id": brain.selected_voice_id,
+                        "voice_mode": brain.voice_mode,
+                        "tts_voice": brain.tts_voice,
+                        "tts_rate": brain.tts_rate,
+                        "tts_pitch": brain.tts_pitch,
+                        "persisted_to": saved_to,
+                    })
+                except Exception as e:
+                    self._json(400, {"error": str(e)})
+                return
+
+            if path == "/api/brain/voice_audition":
+                brain, _, prof, _ = pool.get(char_id)
+                vid = str(req.get("voice_id") or brain.selected_voice_id).strip()
+                text = str(req.get("text") or "").strip()
+                if brain.mock and not brain.allow_mock_tts:
+                    self._json(200, {"status": "skipped_mock_offline", "audio_url": "", "duration_s": 0.0, "voice_id": vid})
+                    return
+                try:
+                    from voice_matcher import DEFAULT_AUDITION_TEXT_ZH, discover_installed_voices, match_voices_for_profile, synthesize_candidate_file
+                    cand = next((c for c in brain.voice_candidates if c.get("id") == vid), None)
+                    if cand is None:
+                        disc = discover_installed_voices(allow_network=False, voicevox_url=brain.voicevox_url, probe_voicevox=True)
+                        matched = match_voices_for_profile(prof, disc, top_k=12)
+                        cand = next((c for c in matched["candidates"] if c.get("id") == vid or c.get("voice") == vid), None)
+                    if cand is None:
+                        self._json(404, {"error": "voice_candidate_not_found"})
+                        return
+                    ext = ".wav" if cand.get("engine") == "ja_voicevox" else ".mp3"
+                    TMP_TTS_DIR.mkdir(parents=True, exist_ok=True)
+                    out_p = TMP_TTS_DIR / f"aud_{int(time.time() * 1000)}{ext}"
+                    sres = synthesize_candidate_file(
+                        cand, out_p,
+                        text_zh=text or DEFAULT_AUDITION_TEXT_ZH,
+                        voicevox_url=brain.voicevox_url,
+                        allow_network=True,
+                    )
+                    aurl = f"/api/brain/audio/{out_p.name}" if sres.get("status") == "ok" else ""
+                    self._json(200, {**sres, "voice_id": cand["id"], "audio_url": aurl})
+                except Exception as e:
+                    self._json(500, {"error": str(e)})
+                return
+
             if path in ("/api/brain/chat", "/api/brain/interact"):
                 brain, mem, prof, _ = pool.get(char_id)
                 skip_tts = bool(req.get("skip_tts", False))
@@ -1381,14 +1755,7 @@ def make_handler(pool: CharacterPool, vv_mgr: VoicevoxManager):
                     kind = str(req.get("kind", "greet")).strip().lower()
                     mem_after = mem.add_bond(1 if "head" in kind else 0, "headpat" if "head" in kind else "")
 
-                act = res.get("action", brain.fallback_action)
-                choreo = {
-                    "expression": act,
-                    "duration_s": 5.5,
-                    "particles": "headrub" if res.get("mood") in ("neutral", "shy") else None,
-                    "impulse_rot": 0.12 if res.get("mood") == "shy" else -0.10,
-                    "impulse_bounce": 55.0,
-                }
+                choreo = res.get("choreography") or brain._build_timed_choreography(res, float(res.get("audio_duration_s") or 0.0))
                 audio_url = ""
                 ap = str(res.get("audio_path", "") or "").strip()
                 if ap and Path(ap).is_file():

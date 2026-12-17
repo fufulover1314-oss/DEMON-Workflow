@@ -12,8 +12,14 @@ Subcommands:
   validate-pack    Verify schema, PNG RGBA format, SHA-256 integrity, and optional public-safety gate
   run-from-psd     One-shot pipeline: repair-psd -> build-pack -> validate-pack
   compile-v2       Compile repaired PSD into V2.5 2K WebGL2 ArtMesh character + Stage-0 anchor
+  create-persona   Stage 0 V3: build persona + decoupled expression plan (canon/assisted/reference/autonomous) + preview
+  lock-persona     Lock or unlock dotted profile fields so regeneration preserves user edits
+  preview-persona  Render or print low-cost Stage 0 preview card (persona, dialogues, expressions, voices)
+  match-voice      Discover installed TTS engines, rank public voices, emit voice_config.json & optional auditions
+  install-voice    Validate (no cloning) and bind voice_config.json into runtime/characters/<char>/
   gen-stage0-kit   Generate copy-paste Stage-0 prompts for DeepSeek, Doubao/Jimeng, Gemini Web & GPT
   install-profile  Validate and bind a Stage-0 character_profile.json into runtime/characters/<char>/
+  compile-expression-plan  Compile expression_plan.json into procedural expressions_rig.json (pre-art preview)
   patch-expressions Align Stage-0 2x2 or single-image expressions (.png/.jpg/.webp) into overlays & mouths
   serve            Launch standalone V2.5 WebGL2 + AI Companion server on 127.0.0.1
   preview          Alias for `serve` (auto-compiles v1 PSD packs if needed)
@@ -338,7 +344,169 @@ def cmd_gen_stage0_kit(args: argparse.Namespace) -> int:
         cmd.extend(["--runtime-dir", str(args.runtime_dir)])
     if getattr(args, "create_runtime_dir", False):
         cmd.append("--create-runtime-dir")
+    if getattr(args, "mode", "") and args.mode != "auto":
+        cmd.extend(["--mode", args.mode])
+    if getattr(args, "user_hints", ""):
+        cmd.extend(["--user-hints", args.user_hints])
+    if getattr(args, "voice_hints", ""):
+        cmd.extend(["--voice-hints", args.voice_hints])
+    if getattr(args, "identity_json", ""):
+        cmd.extend(["--identity-json", str(args.identity_json)])
+    if getattr(args, "expr_count", 14) != 14:
+        cmd.extend(["--expr-count", str(args.expr_count)])
+    if getattr(args, "lock", ""):
+        cmd.extend(["--lock", args.lock])
+    if getattr(args, "import_json", ""):
+        cmd.extend(["--import-json", str(args.import_json)])
+    if getattr(args, "plan", ""):
+        cmd.extend(["--plan", str(args.plan)])
+    for rc_item in (getattr(args, "ref_char", None) or []):
+        cmd.extend(["--ref-char", rc_item])
+    if getattr(args, "ref_research_json", ""):
+        cmd.extend(["--ref-research-json", str(args.ref_research_json)])
     return subprocess.call(cmd)
+
+
+def cmd_create_persona(args: argparse.Namespace) -> int:
+    from persona_architect import _split_list, create_persona_bundle
+    from stage0_prompt_kit import install_character_profile, render_image_prompts_from_plan
+
+    repo_root = TOOLS_DIR.parent
+    out_dir = Path(args.out_dir) if args.out_dir else (repo_root / "work" / args.char / "stage0_kit")
+    hints = json.loads(Path(args.hints_json).read_text(encoding="utf-8")) if args.hints_json else args.user_hints
+    try:
+        res = create_persona_bundle(
+            char_id=args.char,
+            name_zh=args.name_zh,
+            name_en=args.name_en,
+            out_dir=out_dir,
+            source_work=args.source_work,
+            mode=args.mode,
+            user_hints=hints,
+            voice_hints=args.voice_hints,
+            traits=args.traits,
+            relationship=args.relationship,
+            ref_chars=args.ref_char,
+            speech_refs=args.speech_ref,
+            expression_refs=args.expression_ref,
+            interaction_prefs=args.interaction_prefs,
+            user_constraints=args.constraints,
+            locked_traits=args.locked_traits,
+            ref_research_json=Path(args.ref_research_json) if args.ref_research_json else None,
+            identity_json=Path(args.identity_json) if args.identity_json else None,
+            visual_json=Path(args.visual_json) if args.visual_json else None,
+            expr_count=args.expr_count,
+            auto_llm=bool(args.auto_llm),
+            import_bundle=Path(args.import_json) if args.import_json else None,
+            lock_fields=_split_list(args.lock),
+        )
+        plan = json.loads(Path(res["expression_plan"]).read_text(encoding="utf-8"))
+        p2, p3 = render_image_prompts_from_plan(plan, out_dir)
+        res["image_prompts"] = {"zh": str(p2), "en": str(p3)}
+        if not args.no_install:
+            rt_dir = Path(args.runtime_dir) if args.runtime_dir else None
+            inst = install_character_profile(
+                Path(res["character_profile"]),
+                args.char,
+                runtime_chars_dir=rt_dir,
+                create_dir=bool(args.create_runtime_dir),
+                only_if_missing_or_template=(res["generator"] == "offline_scaffold"),
+            )
+            res["runtime_profile_installed"] = bool(inst.get("installed"))
+            res["runtime_profile_target"] = inst.get("target", "")
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+
+def cmd_lock_persona(args: argparse.Namespace) -> int:
+    from persona_architect import _split_list, update_profile_locks
+
+    repo_root = TOOLS_DIR.parent
+    prof_p = Path(args.profile) if args.profile else (repo_root / "work" / args.char / "stage0_kit" / "character_profile.json")
+    try:
+        res = update_profile_locks(prof_p, lock=_split_list(args.lock), unlock=_split_list(args.unlock))
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+
+def cmd_preview_persona(args: argparse.Namespace) -> int:
+    from persona_architect import render_persona_preview_markdown
+
+    repo_root = TOOLS_DIR.parent
+    kit_dir = Path(args.kit_dir) if args.kit_dir else (repo_root / "work" / args.char / "stage0_kit")
+    prof_p = kit_dir / "character_profile.json"
+    plan_p = kit_dir / "expression_plan.json"
+    if not prof_p.is_file() or not plan_p.is_file():
+        print(json.dumps({"ok": False, "error": f"Missing character_profile.json or expression_plan.json in {kit_dir}"}, ensure_ascii=False), file=sys.stderr)
+        return 1
+    prof = json.loads(prof_p.read_text(encoding="utf-8"))
+    plan = json.loads(plan_p.read_text(encoding="utf-8"))
+    vcfg = json.loads((kit_dir / "voice_config.json").read_text(encoding="utf-8")) if (kit_dir / "voice_config.json").is_file() else None
+    rr = json.loads((kit_dir / "reference_research.json").read_text(encoding="utf-8")) if (kit_dir / "reference_research.json").is_file() else {}
+    md = render_persona_preview_markdown(prof, plan, voice_cfg=vcfg, dossiers=rr.get("dossiers"))
+    out_p = kit_dir / "STAGE0_PREVIEW.md"
+    out_p.write_text(md, encoding="utf-8", newline="\n")
+    print(md)
+    return 0
+
+
+def cmd_match_voice(args: argparse.Namespace) -> int:
+    from voice_matcher import main as vm_main
+
+    argv = ["--char", args.char, "--top-k", str(args.top_k), "--audition-count", str(args.audition_count)]
+    if args.profile:
+        argv.extend(["--profile", str(args.profile)])
+    if args.out_dir:
+        argv.extend(["--out-dir", str(args.out_dir)])
+    if args.select:
+        argv.extend(["--select", args.select])
+    if args.audition:
+        argv.append("--audition")
+    if args.audition_text:
+        argv.extend(["--audition-text", args.audition_text])
+    if args.offline:
+        argv.append("--offline")
+    if args.no_install:
+        argv.append("--no-install")
+    if args.runtime_dir:
+        argv.extend(["--runtime-dir", str(args.runtime_dir)])
+    return vm_main(argv)
+
+
+def cmd_install_voice(args: argparse.Namespace) -> int:
+    from voice_matcher import install_voice_config
+
+    repo_root = TOOLS_DIR.parent
+    src = Path(args.voice_config) if args.voice_config else (repo_root / "work" / args.char / "stage0_kit" / "voice_config.json")
+    rt_dir = Path(args.runtime_dir) if args.runtime_dir else None
+    try:
+        res = install_voice_config(src, args.char, runtime_chars_dir=rt_dir, create_dir=bool(args.create_dir))
+        print(json.dumps({"ok": bool(res.get("installed")), **res}, ensure_ascii=False, indent=2))
+        return 0 if res.get("installed") else 1
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+
+def cmd_compile_expression_plan(args: argparse.Namespace) -> int:
+    from v2_expression_patcher import compile_plan_procedural
+
+    repo_root = TOOLS_DIR.parent
+    plan_p = Path(args.plan) if args.plan else (repo_root / "work" / args.char / "stage0_kit" / "expression_plan.json")
+    cdir = Path(args.char_dir).resolve() if args.char_dir else None
+    try:
+        res = compile_plan_procedural(args.char, plan_p, char_dir=cdir)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
 
 
 def cmd_install_profile(args: argparse.Namespace) -> int:
@@ -370,6 +538,10 @@ def cmd_patch_expressions(args: argparse.Namespace) -> int:
     ]
     if args.char_dir:
         cmd.extend(["--char-dir", str(args.char_dir)])
+    if getattr(args, "plan", ""):
+        cmd.extend(["--plan", str(args.plan)])
+    if getattr(args, "include_uncompiled_procedural", False):
+        cmd.append("--include-uncompiled-procedural")
     if args.skip_esrgan:
         cmd.append("--skip-esrgan")
     rc = subprocess.call(cmd)
@@ -686,7 +858,86 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-install", action="store_true", help="Do not auto-copy generated character_profile.json into runtime/characters/<char>/")
     p.add_argument("--runtime-dir", default="", help="Override runtime characters root directory")
     p.add_argument("--create-runtime-dir", action="store_true", help="Create runtime character directory if missing")
+    p.add_argument("--mode", choices=["auto", "canon", "assisted", "reference", "autonomous"], default="auto")
+    p.add_argument("--user-hints", default="")
+    p.add_argument("--voice-hints", default="")
+    p.add_argument("--identity-json", default="")
+    p.add_argument("--expr-count", type=int, default=14)
+    p.add_argument("--lock", default="")
+    p.add_argument("--import-json", default="")
+    p.add_argument("--plan", default="")
+    p.add_argument("--ref-char", action="append", default=[])
+    p.add_argument("--ref-research-json", default="")
     p.set_defaults(func=cmd_gen_stage0_kit)
+
+    p = sub.add_parser("create-persona", help="Stage 0 V3: build persona + decoupled expression plan + low-cost preview + image prompts")
+    p.add_argument("--char", required=True)
+    p.add_argument("--name-zh", required=True)
+    p.add_argument("--name-en", required=True)
+    p.add_argument("--source-work", default="")
+    p.add_argument("--mode", choices=["auto", "canon", "assisted", "reference", "autonomous"], default="auto")
+    p.add_argument("--user-hints", default="")
+    p.add_argument("--hints-json", default="")
+    p.add_argument("--traits", default="")
+    p.add_argument("--voice-hints", default="")
+    p.add_argument("--relationship", default="")
+    p.add_argument("--ref-char", action="append", default=[])
+    p.add_argument("--speech-ref", action="append", default=[])
+    p.add_argument("--expression-ref", action="append", default=[])
+    p.add_argument("--interaction-prefs", default="")
+    p.add_argument("--constraints", default="")
+    p.add_argument("--locked-traits", default="")
+    p.add_argument("--ref-research-json", default="")
+    p.add_argument("--identity-json", default="")
+    p.add_argument("--visual-json", default="")
+    p.add_argument("--expr-count", type=int, default=14)
+    p.add_argument("--out-dir", default="")
+    p.add_argument("--auto-llm", "--auto-deepseek", dest="auto_llm", action="store_true")
+    p.add_argument("--import-json", default="")
+    p.add_argument("--lock", default="")
+    p.add_argument("--no-install", action="store_true")
+    p.add_argument("--runtime-dir", default="")
+    p.add_argument("--create-runtime-dir", action="store_true")
+    p.set_defaults(func=cmd_create_persona)
+
+    p = sub.add_parser("lock-persona", help="Lock or unlock dotted profile fields for incremental regeneration")
+    p.add_argument("--char", required=True)
+    p.add_argument("--profile", default="")
+    p.add_argument("--lock", default="")
+    p.add_argument("--unlock", default="")
+    p.set_defaults(func=cmd_lock_persona)
+
+    p = sub.add_parser("preview-persona", help="Render & print low-cost Stage 0 preview report")
+    p.add_argument("--char", required=True)
+    p.add_argument("--kit-dir", default="")
+    p.set_defaults(func=cmd_preview_persona)
+
+    p = sub.add_parser("match-voice", help="Discover installed TTS engines, match public voices & optionally synthesize auditions")
+    p.add_argument("--char", required=True)
+    p.add_argument("--profile", default="")
+    p.add_argument("--out-dir", default="")
+    p.add_argument("--top-k", type=int, default=5)
+    p.add_argument("--select", default="")
+    p.add_argument("--audition", action="store_true")
+    p.add_argument("--audition-count", type=int, default=3)
+    p.add_argument("--audition-text", default="")
+    p.add_argument("--offline", action="store_true")
+    p.add_argument("--no-install", action="store_true")
+    p.add_argument("--runtime-dir", default="")
+    p.set_defaults(func=cmd_match_voice)
+
+    p = sub.add_parser("install-voice", help="Validate (no cloning) and bind voice_config.json into runtime/characters/<char>/")
+    p.add_argument("--char", required=True)
+    p.add_argument("--voice-config", default="")
+    p.add_argument("--runtime-dir", default="")
+    p.add_argument("--create-dir", action="store_true")
+    p.set_defaults(func=cmd_install_voice)
+
+    p = sub.add_parser("compile-expression-plan", help="Compile V3 expression_plan.json into procedural expressions_rig.json (pre-art preview)")
+    p.add_argument("--char", required=True)
+    p.add_argument("--plan", default="")
+    p.add_argument("--char-dir", default="")
+    p.set_defaults(func=cmd_compile_expression_plan)
 
     p = sub.add_parser("install-profile", help="Validate and bind a Stage-0 character_profile.json into runtime/characters/<char>/")
     p.add_argument("--char", required=True)
@@ -700,6 +951,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--char", required=True)
     p.add_argument("--stage0-dir", required=True)
     p.add_argument("--char-dir", default="")
+    p.add_argument("--plan", default="", help="Optional V3 expression_plan.json (auto-discovered if omitted)")
+    p.add_argument("--include-uncompiled-procedural", action="store_true", help="Also emit uncompiled plan entries as procedural presets")
     p.add_argument("--skip-esrgan", action="store_true")
     p.set_defaults(func=cmd_patch_expressions)
 

@@ -1,0 +1,29 @@
+{
+  "schema_version": "2.0.0",
+  "character_id": "my_character_id",
+  "cloning_allowed": false,
+  "primary_engine": "edge_tts",
+  "fallback_engine": "mute",
+  "selected_voice_id": "edge_tts:zh-CN-XiaoyiNeural",
+  "edge_tts": {
+    "voice": "zh-CN-XiaoyiNeural",
+    "rate": "+0%",
+    "pitch": "+0Hz"
+  },
+  "voicevox": {
+    "base_url": "http://127.0.0.1:50021",
+    "endpoint": "http://127.0.0.1:50021",
+    "speaker_id": 2,
+    "speed_scale": 1.0,
+    "pitch_scale": 0.0,
+    "intonation_scale": 1.0,
+    "volume_scale": 1.0,
+    "credit_required": ""
+  },
+  "voice_profile": {
+    "summary": "自然清亮的中性音色",
+    "language": "zh-CN",
+    "tags": ["natural", "clear"]
+  },
+  "candidates": []
+}

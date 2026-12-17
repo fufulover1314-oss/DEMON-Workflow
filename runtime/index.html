@@ -9,7 +9,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="badge">V2 WebGL2 ArtMesh</span>
+      <span class="badge">V3 WebGL2 ArtMesh</span>
       <h1 id="char-title">加载中…</h1>
       <span id="rig-meta" class="meta-sub"></span>
     </div>
@@ -25,7 +25,7 @@
       <button id="btn-wire" class="btn">显示网格线框</button>
       <button id="btn-demo-talk" class="btn accent">测试 8 口型说话</button>
       <span id="fps-pill" class="pill">-- FPS</span>
-      <span id="state-pill" class="pill">E01 · 淡然平静</span>
+      <span id="state-pill" class="pill">就绪</span>
     </div>
   </header>
 
@@ -54,6 +54,8 @@
             <option value="ja_voicevox">语音：日语 VOICEVOX（自动启动）</option>
             <option value="mute">语音：静音（仅口型）</option>
           </select>
+          <select id="sel-voice-candidate" title="切换推荐候选音色" style="max-width:170px;display:none;"></select>
+          <button id="btn-audition-voice" class="btn small" title="试听当前候选音色" style="display:none;">试听</button>
           <button id="btn-mic" class="btn">🎤 语音聊天</button>
           <button id="btn-pat" class="btn">摸头</button>
           <button id="btn-poke" class="btn">戳一戳</button>
@@ -67,7 +69,7 @@
       </div>
 
       <div class="card">
-        <h2 id="expr-title">16 套角色专属原作表情（Stage 0 全网挖掘 · 零 Emoji）</h2>
+        <h2 id="expr-title">角色专属表情（Stage 0 · 解耦语义化）</h2>
         <div id="expr-grid" class="expr-grid"></div>
       </div>
 

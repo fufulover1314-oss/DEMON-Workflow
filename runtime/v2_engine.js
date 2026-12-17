@@ -190,6 +190,27 @@ class V2WebGL2CompanionApp {
     this.lastAiReplyText = "";
     this.bubbleTimer = null;
 
+    // Multi-stage expression/choreography timeline synced to real audio playback
+    this.activeTimeline = null;
+    this.timelineRunId = 0;
+    this.timelineIndex = -1;
+    this.timelineElapsed = 0;
+    this.timelineDuration = 0;
+    this.timelineAudioSynced = false;
+    this.activeSpeechTone = null;
+
+    // Personality-driven idle behavior (overridden per character from profile.idle_and_proactivity)
+    this.idleProfile = {
+      breath_speed: 1.45,
+      breath_amp: 1.0,
+      head_sway_amp: 0.18,
+      blink_interval_min: 2.8,
+      blink_interval_max: 6.2,
+      proactive_enabled: false,
+      proactive_interval_s: 120,
+    };
+    this.lastInteractionTime = 0;
+
     this.curLight = { lightPos: [280, 220], rimColor: [0.76, 0.88, 1.0], counterRimColor: [1.0, 0.84, 0.48], ambientTint: [0.98, 0.99, 1.02] };
     this.particlesBack = [];
     this.particlesFront = [];
@@ -260,6 +281,7 @@ class V2WebGL2CompanionApp {
     this.profile = prof;
     this.exprRig = rig;
     this.exprPresets = rig?.presets || DEFAULT_EXPRESSION_PRESETS;
+    this.applyIdleProfile(prof?.idle_and_proactivity || null);
 
     // Configure offscreen faceCanvas to exact character FACE_RECT
     const fr = man.face_rect;
@@ -363,7 +385,7 @@ class V2WebGL2CompanionApp {
       ? `Stage 0 原画表情包 · WebGL2 ArtMesh · ${overlayCount} 套专属贴片 / ${exprCount} 表情 · ${Object.keys(this.mouthImages).length} 原画口型 · ${man.upscaler}`
       : `${rig?.demo_badge || "WebGL2 ArtMesh"} · ${man.meshes.length} 网格 · ${Object.keys(this.mouthImages).length} 口型共振峰 · ${exprCount} 微表情 · ${man.upscaler}`;
     document.getElementById("chat-log").innerHTML = "";
-    const defKey = this.exprRig?.default_preset || Object.keys(this.exprPresets)[0] || "e01";
+    const defKey = this.getDefaultPresetKey();
     this.manualMouth = null;
     this.tempPreset = null;
     this.tempPresetTimer = 0;
@@ -376,9 +398,65 @@ class V2WebGL2CompanionApp {
     this.resizeCanvas();
 
     await this.ai.setCharacter(charId);
-    const greet = prof?.personality?.speech_style?.verbal_habits?.[0] || `你好，我是${man.display_name.zh}。`;
+    this.refreshVoiceCandidates().catch(() => {});
+    const sitGreet = prof?.situational_reactions?.daily?.sample_lines?.[0];
+    const greet = sitGreet || prof?.personality?.speech_style?.verbal_habits?.[0] || `你好，我是${man.display_name.zh}。`;
     this.showBubble(greet, 4500);
     this.appendChatMessage("char", `${man.display_name.zh} · 就绪`, greet);
+    this.lastInteractionTime = this.time;
+  }
+
+  getDefaultPresetKey() {
+    const dp = this.exprRig?.default_preset;
+    if (dp && this.exprPresets[dp]) return dp;
+    const keys = Object.keys(this.exprPresets || {});
+    return keys.length ? keys[0] : "e01";
+  }
+
+  applyIdleProfile(cfg) {
+    if (!cfg || typeof cfg !== "object") {
+      this.idleProfile = { breath_speed: 1.45, breath_amp: 1.0, head_sway_amp: 0.18, blink_interval_min: 2.8, blink_interval_max: 6.2, proactive_enabled: false, proactive_interval_s: 120 };
+      return;
+    }
+    const bmin = clamp(Number(cfg.blink_interval_min ?? 2.8) || 2.8, 1.5, 6.0);
+    const bmax = clamp(Number(cfg.blink_interval_max ?? (bmin + 3.0)) || (bmin + 3.0), bmin + 0.8, 10.0);
+    this.idleProfile = {
+      breath_speed: clamp(Number(cfg.breath_speed ?? 1.45) || 1.45, 0.7, 2.2),
+      breath_amp: clamp(Number(cfg.breath_amp ?? 1.0) || 1.0, 0.5, 1.6),
+      head_sway_amp: clamp(Number(cfg.head_sway_amp ?? 0.18) || 0.18, 0.05, 0.38),
+      blink_interval_min: bmin,
+      blink_interval_max: bmax,
+      proactive_enabled: Boolean(cfg.proactive_enabled),
+      proactive_interval_s: clamp(Number(cfg.proactive_interval_s ?? 120) || 120, 45, 900),
+    };
+  }
+
+  async refreshVoiceCandidates() {
+    const sel = document.getElementById("sel-voice-candidate");
+    const btn = document.getElementById("btn-audition-voice");
+    if (!sel || !btn) return;
+    const data = await this.ai.listVoices();
+    const cands = data?.candidates || [];
+    if (!cands.length) {
+      sel.style.display = "none";
+      btn.style.display = "none";
+      return;
+    }
+    sel.innerHTML = "";
+    for (const c of cands) {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      const pros = c.recommended_prosody || {};
+      const hint = pros.rate || pros.pitch ? ` (${pros.rate || "+0%"}/${pros.pitch || "+0Hz"})` : "";
+      opt.textContent = `${c.label || c.id}${hint}`;
+      if (Array.isArray(c.reasons) && c.reasons.length) opt.title = c.reasons.join("；");
+      sel.appendChild(opt);
+    }
+    if (data.selected_voice_id && [...sel.options].some((o) => o.value === data.selected_voice_id)) {
+      sel.value = data.selected_voice_id;
+    }
+    sel.style.display = "";
+    btn.style.display = "";
   }
 
   resizeCanvas() {
@@ -635,7 +713,7 @@ class V2WebGL2CompanionApp {
 
   drawSmoothMouth(fctx) {
     const activePresetKey = this.tempPreset || this.basePreset;
-    const defKey = this.exprRig?.default_preset || Object.keys(this.exprPresets)[0] || "e01";
+    const defKey = this.getDefaultPresetKey();
     const targetP = this.exprPresets[activePresetKey] || this.exprPresets[defKey];
     const breathMicro = 1.0 + (this.st?.breath01 || 0) * 0.022 * this.cfg.breathGain;
     const shiver = clamp(this.expr.shiver || 0, 0, 1);
@@ -657,7 +735,7 @@ class V2WebGL2CompanionApp {
       const openY = clamp(this.spMouthOpen.value, 0, 1);
       const round = clamp(this.spMouthRound.value, 0, 1);
       const wide = clamp(this.spMouthWide.value, 0, 1);
-      const tone = targetP?.speechTone || "neutral";
+      const tone = this.activeSpeechTone || targetP?.speechTone || "neutral";
       const pick = (k, fb = "mouth_open_soft") => (this.mouthImages[k] ? k : fb);
       let chain;
       if (tone === "cry") {
@@ -732,7 +810,7 @@ class V2WebGL2CompanionApp {
     fctx.drawImage(this.images.head_base, fr.x0, fr.y0, fr.w, fr.h, 0, 0, fr.w, fr.h);
 
     const activePresetKey = this.tempPreset || this.basePreset;
-    const defKey = this.exprRig?.default_preset || Object.keys(this.exprPresets)[0] || "e01";
+    const defKey = this.getDefaultPresetKey();
     const targetP = this.exprPresets[activePresetKey] || this.exprPresets[defKey];
 
     const rubKey = this.exprRig?.headrub_preset || null;
@@ -1052,19 +1130,21 @@ class V2WebGL2CompanionApp {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const isAngry = type === "angry";
-      const spd = isAngry ? (90 + Math.random() * 120) : 0;
+      const isSparkle = type === "sparkle";
+      const isSoft = type === "soft";
+      const spd = isAngry ? (90 + Math.random() * 120) : (isSparkle ? (35 + Math.random() * 55) : 0);
       this.particlesFront.push({
         x: cx + (Math.random() - 0.5) * 220,
         y: cy + (Math.random() - 0.5) * 100,
-        vx: isAngry ? Math.cos(ang) * spd : (Math.random() - 0.5) * 35,
-        vy: isAngry ? Math.sin(ang) * spd - 40 : -(45 + Math.random() * 62),
-        size: 12 + Math.random() * 11,
+        vx: isAngry || isSparkle ? Math.cos(ang) * spd : (Math.random() - 0.5) * 35,
+        vy: isAngry ? Math.sin(ang) * spd - 40 : (isSoft ? -(22 + Math.random() * 26) : -(45 + Math.random() * 62)),
+        size: isSparkle ? (10 + Math.random() * 10) : (12 + Math.random() * 11),
         rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 2.4,
-        kind: 2,
-        r: isAngry ? 1.0 : c1[0],
-        g: isAngry ? 0.25 : c1[1],
-        b: isAngry ? 0.38 : c1[2],
+        vrot: (Math.random() - 0.5) * (isSparkle ? 4.2 : 2.4),
+        kind: isSoft ? 0 : 2,
+        r: isAngry ? 1.0 : (isSparkle ? 1.0 : c1[0]),
+        g: isAngry ? 0.25 : (isSparkle ? 0.94 : c1[1]),
+        b: isAngry ? 0.38 : (isSparkle ? 0.62 : c1[2]),
         baseA: 0.80, a: 0.80, age: 0, life: isAngry ? 0.8 : 1.5,
         swayFreq: 2.0, swayAmp: 16, phase: Math.random() * 6,
       });
@@ -1086,7 +1166,7 @@ class V2WebGL2CompanionApp {
     this.manualMouth = null;
     document.querySelectorAll(".expr-btn").forEach((b) => b.classList.toggle("active", b.dataset.expr === key));
     const p = this.exprPresets[key];
-    document.getElementById("state-pill").textContent = `${p.code} · ${p.label}`;
+    document.getElementById("state-pill").textContent = `${p.code || key.toUpperCase()} · ${p.label || key}`;
   }
 
   triggerTempExpression(key, dur = 5.0) {
@@ -1103,10 +1183,14 @@ class V2WebGL2CompanionApp {
       if (this.pokeResetTimer === 0) this.pokeCount = 0;
     }
 
-    if (this.tempPresetTimer > 0) {
+    // Advance multi-stage choreography timeline synchronized to real audio playback
+    this.stepChoreographyTimeline(dt);
+
+    if (this.tempPresetTimer > 0 && !this.activeTimeline) {
       this.tempPresetTimer = Math.max(0, this.tempPresetTimer - dt);
       if (this.tempPresetTimer === 0) {
         this.tempPreset = null;
+        this.activeSpeechTone = null;
         this.setBaseExpression(this.basePreset);
       }
     }
@@ -1117,7 +1201,7 @@ class V2WebGL2CompanionApp {
     const rubTilt = this.spRubTilt.step(dt);
 
     const activePresetKey = this.tempPreset || this.basePreset;
-    const defKey = this.exprRig?.default_preset || Object.keys(this.exprPresets)[0] || "e01";
+    const defKey = this.getDefaultPresetKey();
     const targetP = this.exprPresets[activePresetKey] || this.exprPresets[defKey];
     const blendRate = Math.min(1, dt * 8.5);
     for (const k of EXPR_KEYS) {
@@ -1143,10 +1227,11 @@ class V2WebGL2CompanionApp {
     }
     this.idleMouthBlend = Math.min(1.0, this.idleMouthBlend + dt * 7.5);
 
-    // Blink state machine
+    // Blink state machine (cadence scaled by personality idle_and_proactivity)
     if (this.cfg.autoBlink && this.blinkState === "open" && this.time >= this.nextBlinkAt) {
       this.triggerBlink();
-      this.nextBlinkAt = this.time + 2.8 + Math.random() * 3.4;
+      const bSpan = Math.max(0.8, this.idleProfile.blink_interval_max - this.idleProfile.blink_interval_min);
+      this.nextBlinkAt = this.time + this.idleProfile.blink_interval_min + Math.random() * bSpan;
     }
     if (this.blinkState === "closing") {
       this.blinkTimer += dt;
@@ -1158,14 +1243,15 @@ class V2WebGL2CompanionApp {
       if (this.blinkTimer >= 0.13) { this.blinkState = "open"; this.blinkValue = 0; }
     }
 
-    // Breathing + Head & Body kinematics
-    const breath01 = 0.5 + 0.5 * Math.sin(this.time * 1.45);
+    // Breathing + Head & Body kinematics (personality-driven idle cadence)
+    const ip = this.idleProfile;
+    const breath01 = (0.5 + 0.5 * Math.sin(this.time * ip.breath_speed)) * ip.breath_amp;
     const px = this.cfg.gazeEnabled ? this.pointerNormX : 0;
     const py = this.cfg.gazeEnabled ? this.pointerNormY : 0;
 
-    this.spAngX.target = px * 0.95 * this.cfg.parallaxGain + Math.sin(this.time * 0.62) * 0.18;
-    this.spAngY.target = py * 0.72 * this.cfg.parallaxGain + this.expr.headPitch + Math.sin(this.time * 0.45 + 0.8) * 0.10;
-    this.spAngZ.target = px * 0.045 + this.expr.headTilt + rubTilt + Math.sin(this.time * 0.52) * 0.015;
+    this.spAngX.target = px * 0.95 * this.cfg.parallaxGain + Math.sin(this.time * 0.62) * ip.head_sway_amp;
+    this.spAngY.target = py * 0.72 * this.cfg.parallaxGain + this.expr.headPitch + Math.sin(this.time * 0.45 + 0.8) * (ip.head_sway_amp * 0.55);
+    this.spAngZ.target = px * 0.045 + this.expr.headTilt + rubTilt + Math.sin(this.time * 0.52) * (ip.head_sway_amp * 0.085);
     this.spBodyX.target = px * 0.45;
     this.spBodyZ.target = px * 0.018;
 
@@ -1297,6 +1383,22 @@ class V2WebGL2CompanionApp {
     stepP(this.particlesFront);
 
     this.st = { breath01, bodyX, bodyZ, angX, angY, angZ, bounceY, b1, b2, b3, fg1, fg2, ear1 };
+
+    // Optional opt-in proactive idle greeting (disabled unless profile.idle_and_proactivity.proactive_enabled === true)
+    if (
+      ip.proactive_enabled &&
+      !document.hidden &&
+      this.ai.online &&
+      !this.ai.busy &&
+      !this.audioPlaying &&
+      this.demoTalkTimer <= 0 &&
+      !this.activeTimeline &&
+      !this.isHeadRubbing &&
+      this.time - this.lastInteractionTime >= ip.proactive_interval_s
+    ) {
+      this.lastInteractionTime = this.time;
+      this.ai.sendInteraction("idle_long", { label: "主动轻声招呼" });
+    }
   }
 
   render() {
@@ -1342,22 +1444,103 @@ class V2WebGL2CompanionApp {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  // ---------- Audio Playback & AI Brain Handlers ----------
+  // ---------- Audio Playback, Multi-Beat Timeline & AI Brain Handlers ----------
+
+  cancelChoreographyTimeline() {
+    this.timelineRunId++;
+    this.activeTimeline = null;
+    this.timelineIndex = -1;
+    this.timelineElapsed = 0;
+    this.timelineDuration = 0;
+    this.timelineAudioSynced = false;
+    this.activeSpeechTone = null;
+  }
+
+  _applyBeat(beat, holdDur) {
+    if (!beat) return;
+    const defKey = this.getDefaultPresetKey();
+    const eKey = this.exprPresets[beat.expression] ? beat.expression : defKey;
+    const eObj = this.exprPresets[eKey];
+    if (!eObj) return;
+    this.activeSpeechTone = beat.tone || eObj.speechTone || "neutral";
+    this.triggerTempExpression(eKey, Math.max(1.2, holdDur || 3.5));
+    if (beat.impulse_rot) this.spAngZ.impulse(beat.impulse_rot);
+    if (beat.impulse_bounce) this.spReactBounce.impulse(beat.impulse_bounce);
+    if (beat.particles && this.manifest?.head_center) {
+      this.spawnParticles(beat.particles, this.manifest.head_center[0], this.manifest.head_center[1], 10);
+    }
+    if (eObj.blinkable !== false) this.triggerBlink();
+    const pill = document.getElementById("state-pill");
+    if (pill) pill.textContent = `${eObj.code || eKey.toUpperCase()} · ${eObj.label || eKey}`;
+  }
+
+  stepChoreographyTimeline(dt) {
+    if (!this.activeTimeline || !this.activeTimeline.length) return;
+    let t = 0;
+    let dur = this.timelineDuration || 2.0;
+    if (this.audioPlaying && this.currentAudio && Number.isFinite(this.currentAudio.duration) && this.currentAudio.duration > 0.1) {
+      t = this.currentAudio.currentTime;
+      dur = this.currentAudio.duration;
+    } else {
+      this.timelineElapsed += dt;
+      t = this.timelineElapsed;
+    }
+    const ratio = clamp(t / Math.max(0.1, dur), 0, 1);
+    let targetIdx = this.activeTimeline.length - 1;
+    for (let i = 0; i < this.activeTimeline.length; i++) {
+      const b = this.activeTimeline[i];
+      const endR = typeof b.end_ratio === "number" ? b.end_ratio : ((i + 1) / this.activeTimeline.length);
+      if (ratio < endR || i === this.activeTimeline.length - 1) {
+        targetIdx = i;
+        break;
+      }
+    }
+    if (targetIdx !== this.timelineIndex && targetIdx > this.timelineIndex) {
+      this.timelineIndex = targetIdx;
+      const rem = Math.max(1.5, dur - t + 1.0);
+      this._applyBeat(this.activeTimeline[targetIdx], rem);
+    }
+    if (!this.audioPlaying && this.demoTalkTimer <= 0 && t >= dur + 0.15) {
+      this.activeTimeline = null;
+      this.activeSpeechTone = null;
+      if (this.tempPresetTimer < 0.8) this.tempPresetTimer = 0.8;
+    }
+  }
 
   stopCurrentSpeech() {
+    // Cancel any unexecuted choreography beats & lip-sync immediately on barge-in/interrupt!
+    this.cancelChoreographyTimeline();
     if (this.currentAudio) {
-      try { this.currentAudio.pause(); this.currentAudio.currentTime = 0; } catch {}
+      try {
+        this.currentAudio.onerror = null;
+        this.currentAudio.onended = null;
+        this.currentAudio.pause();
+        this.currentAudio.currentTime = 0;
+      } catch {}
       this.currentAudio = null;
     }
     this.audioPlaying = false;
     this.smoothedRms = 0;
+    this.speechOpenEnv = 0;
+    this.spMouthOpen.target = 0;
+    this.spMouthOpen.value = 0;
+    this.talkBlend = 0;
     this.demoTalkTimer = 0;
   }
 
-  async playAudioUrl(src) {
+  async playAudioUrl(src, { keepTimeline = false } = {}) {
     if (!src) { this.demoTalkTimer = 2.4; return; }
+    const savedRunId = keepTimeline ? this.timelineRunId : null;
     try {
-      this.stopCurrentSpeech();
+      if (keepTimeline) {
+        if (this.currentAudio) {
+          try { this.currentAudio.onerror = null; this.currentAudio.onended = null; this.currentAudio.pause(); } catch {}
+          this.currentAudio = null;
+        }
+        this.audioPlaying = false;
+      } else {
+        this.stopCurrentSpeech();
+      }
       if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (this.audioCtx.state === "suspended") await this.audioCtx.resume();
       const audio = new Audio(src);
@@ -1370,14 +1553,25 @@ class V2WebGL2CompanionApp {
       this.audioFreq = new Uint8Array(this.analyser.frequencyBinCount);
       source.connect(this.analyser);
       this.analyser.connect(this.audioCtx.destination);
+      if (savedRunId !== null && savedRunId !== this.timelineRunId) return;
       this.currentAudio = audio;
       this.audioPlaying = true;
-      audio.onerror = () => { this.audioPlaying = false; };
-      audio.onended = () => { this.audioPlaying = false; this.smoothedRms = 0; };
+      audio.onerror = () => { this.audioPlaying = false; this.cancelChoreographyTimeline(); };
+      audio.onended = () => {
+        this.audioPlaying = false;
+        this.smoothedRms = 0;
+        this.activeSpeechTone = null;
+        if (this.activeTimeline) {
+          this.activeTimeline = null;
+          if (this.tempPresetTimer < 0.9) this.tempPresetTimer = 0.9;
+        }
+      };
       await audio.play();
     } catch {
       this.audioPlaying = false;
-      this.demoTalkTimer = 2.6;
+      if (savedRunId === null || savedRunId === this.timelineRunId) {
+        this.demoTalkTimer = Math.max(1.8, this.timelineDuration || 2.6);
+      }
     }
   }
 
@@ -1411,6 +1605,7 @@ class V2WebGL2CompanionApp {
       : "大脑离线";
     const sel = document.getElementById("sel-voice");
     if (sel && st.voiceMode && [...sel.options].some(o => o.value === st.voiceMode)) sel.value = st.voiceMode;
+    if (st.idleConfig) this.applyIdleProfile(st.idleConfig);
   }
 
   handleAiMemory(mem) {
@@ -1435,35 +1630,45 @@ class V2WebGL2CompanionApp {
   }
 
   handleAiReply(res, _userMsg) {
+    this.stopCurrentSpeech();
+    this.lastInteractionTime = this.time;
     const reply = res.reply || "……";
     this.lastAiReplyText = `${reply} ${res.reply_ja || ""}`.trim();
-    const defKey = this.exprRig?.default_preset || Object.keys(this.exprPresets)[0] || "e01";
+    const defKey = this.getDefaultPresetKey();
     const ch = res.choreography || { expression: defKey, duration_s: 5.5 };
-    const eKey = this.exprPresets[ch.expression] ? ch.expression : defKey;
+    const eKey = ch.expression && this.exprPresets[ch.expression] ? ch.expression : defKey;
     const eObj = this.exprPresets[eKey];
 
-    this.triggerTempExpression(eKey, ch.duration_s || 5.8);
-    if (ch.impulse_rot) this.spAngZ.impulse(ch.impulse_rot);
-    if (ch.impulse_bounce) this.spReactBounce.impulse(ch.impulse_bounce);
-    if (ch.particles) this.spawnParticles(ch.particles, this.manifest.head_center[0], this.manifest.head_center[1], 10);
-    if (eObj.blinkable !== false) this.triggerBlink();
+    const speechDur = clamp(Number(ch.speech_duration_s || res.audio_duration_s || reply.length * 0.16), 1.5, 12.0);
+    const beats = Array.isArray(ch.beats) && ch.beats.length
+      ? ch.beats
+      : [{ index: 0, text: reply, expression: eKey, tone: eObj.speechTone || "neutral", start_s: 0, end_s: speechDur, start_ratio: 0, end_ratio: 1, impulse_rot: ch.impulse_rot, impulse_bounce: ch.impulse_bounce, particles: ch.particles }];
+
+    this.timelineRunId++;
+    this.activeTimeline = beats;
+    this.timelineIndex = 0;
+    this.timelineElapsed = 0;
+    this.timelineDuration = speechDur;
+    this.timelineAudioSynced = Boolean(ch.audio_synced && res.audio_url);
+    this._applyBeat(beats[0], ch.duration_s || (speechDur + 1.2));
 
     const name = this.manifest?.display_name?.zh || this.charId;
+    const beatTag = beats.length > 1 ? ` · ${beats.length}段演出` : "";
     const sub = res.tts_engine === "voicevox" && res.reply_ja ? `JP: ${res.reply_ja}` : "";
-    this.appendChatMessage("char", `${name} · ${eObj.code} ${eObj.label}${res.tts_engine ? " · " + res.tts_engine : ""}`, reply, sub);
-    this.showBubble(reply, Math.max(4200, reply.length * 150));
-    document.getElementById("state-pill").textContent = `${eObj.code} · ${eObj.label}`;
+    this.appendChatMessage("char", `${name} · ${eObj.code || eKey.toUpperCase()} ${eObj.label || eKey}${beatTag}${res.tts_engine ? " · " + res.tts_engine : ""}`, reply, sub);
+    this.showBubble(reply, Math.max(4200, speechDur * 1000 + 1200));
 
-    if (res.audio_url) this.playAudioUrl(res.audio_url + "?v=" + Date.now());
-    else this.demoTalkTimer = clamp(reply.length * 0.14, 1.5, 5.2);
+    if (res.audio_url) this.playAudioUrl(res.audio_url + "?v=" + Date.now(), { keepTimeline: true });
+    else this.demoTalkTimer = speechDur;
   }
 
   // ---------- UI & Tactile Input Wiring ----------
 
   rebuildExpressionUI() {
     const titleEl = document.getElementById("expr-title");
+    const count = Object.keys(this.exprPresets || {}).length;
     if (titleEl) {
-      titleEl.textContent = this.exprRig?.ui_title || "16 套连续微表情（E01–E16 · 12切片弯眉 + 眼睑）";
+      titleEl.textContent = this.exprRig?.ui_title || `${count} 套连续微表情（12切片弯眉 + 眼睑）`;
     }
     const grid = document.getElementById("expr-grid");
     grid.innerHTML = "";
@@ -1471,9 +1676,14 @@ class V2WebGL2CompanionApp {
       const b = document.createElement("button");
       b.className = "btn expr-btn";
       b.dataset.expr = k;
-      b.title = p.desc || p.label;
-      b.textContent = `${p.code} ${p.label}`;
-      b.addEventListener("click", () => this.setBaseExpression(k));
+      if (p.category) b.dataset.category = p.category;
+      const trigs = Array.isArray(p.trigger_conditions) && p.trigger_conditions.length ? ` | 触发：${p.trigger_conditions.join("、")}` : "";
+      b.title = `${p.desc || p.label || k}${trigs}`;
+      b.textContent = `${p.code || k.toUpperCase().slice(0, 6)} ${p.label || k}`;
+      b.addEventListener("click", () => {
+        this.cancelChoreographyTimeline();
+        this.setBaseExpression(k);
+      });
       grid.appendChild(b);
     }
 
@@ -1605,7 +1815,36 @@ class V2WebGL2CompanionApp {
       document.getElementById("chat-log").innerHTML = "";
       this.showBubble("对话历史与本地记忆已彻底清空。", 2400);
     });
+    const selCand = document.getElementById("sel-voice-candidate");
+    if (selCand) {
+      selCand.addEventListener("change", async (e) => {
+        const vid = e.target.value;
+        const r = await this.ai.selectVoice(vid, { persist: true });
+        if (r?.status === "ok") {
+          const selM = document.getElementById("sel-voice");
+          if (selM && r.voice_mode) selM.value = r.voice_mode;
+          this.showBubble(`已切换音色：${r.selected_voice_id}（${r.tts_rate || "+0%"} / ${r.tts_pitch || "+0Hz"}）`, 2600);
+        }
+      });
+    }
+    const btnAud = document.getElementById("btn-audition-voice");
+    if (btnAud) {
+      btnAud.addEventListener("click", async () => {
+        const vid = selCand?.value || "";
+        btnAud.disabled = true;
+        btnAud.textContent = "生成…";
+        const r = await this.ai.auditionVoice(vid);
+        btnAud.disabled = false;
+        btnAud.textContent = "试听";
+        if (r?.audio_url) {
+          this.showBubble(r.text || "正在播放统一试听台词…", Math.max(2500, (r.duration_s || 3) * 1000));
+          this.playAudioUrl(r.audio_url + "?v=" + Date.now());
+        } else {
+          this.showBubble(r?.status === "skipped_mock_offline" ? "当前为离线 Mock 模式，已跳过联网试听。" : "试听合成未成功，已保持静音兜底。", 2600);
+        }
+      });
+    }
   }
 }
 
-new V2WebGL2CompanionApp();
+window.__demonApp = new V2WebGL2CompanionApp();

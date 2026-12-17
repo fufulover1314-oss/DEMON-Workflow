@@ -7,7 +7,7 @@
 ## 核心特性（严格遵守 7 条防降级架构铁律）
 
 0. **Stage −1 任意插画标准化（`normalize-source` / `stage_minus1_normalizer.py`）**：支持 `auto / keep / rebuild` 三种模式与最小改动分流——合格立绘零重画直通，仅边距偏紧时纯代码补白边（边界泛洪保护白裙/浅发），带场景/歪头/眨眼/遮挡插画则先提取可编辑身份表（严格区分画面左右与配件清单）再动态生成中英文参考图重绘提示词，支持 `agent_assisted` / `api_adapter` / `web_manual_relay` 三通道与候选归档、对比图、定向返修及版本锁定（详见 [Stage −1 指南](docs/stage-minus1-illustration-normalization.md)）。
-1. **Stage 0 角色全网情报与 10–16 套标志性表情挖掘**：禁止千人一面的通用模板与 Windows Emoji 矢量贴片！动漫角色先全网梳理原画/表情包/人物关系，Galgame 角色由 AI 直接解析剧本台词并用官方差分立绘作参考，生成深度 `character_profile.json` 与专属 `expressions_rig.json`（`gen-stage0-kit --auto-deepseek` 会**自动绑定**到 `runtime/characters/<char>/`，详见 [Stage 0 指南](docs/stage0-character-research-and-expressions.md)）。
+1. **Stage 0 V3 角色人格塑造与解耦表情系统（支持原作 / 原创 / 参考角色引导）**：支持 `canon_reconstruction`、`reference_guided_creation`（一句自然语言即可解析参考角色，按 9 维度抽象特质做三源融合，严禁复制姓名/外貌/剧情/台词库/声优）、`assisted_creation`（稀疏关键词补全）与 `autonomous_creation`（仅插画自主创作）四种模式；彻底解除 `c01–c16` 固定编号语义绑定，支持任意语义 ID 与 4–24 套表情（`expression_plan.json`）、字段锁定局部重生成、低成本预览卡片（`STAGE0_PREVIEW.md`）、自动音色发现与统一台词试听（`match-voice`，严禁克隆），并 100% 兼容 V2.5 旧角色包（详见 [Stage 0 V3 指南](docs/stage0-v3-persona-and-expressions.md) 与 [Stage 0 原画表情指南](docs/stage0-character-research-and-expressions.md)）。
 2. **自动拆层与确定性 PSD 修复器（`seethrough_psd_repair.py`）**：对接 [See-through](https://github.com/shitagaki-lab/see-through)，2 秒自动清理浮空噪点、修正面部 Z 序、保留服饰深度序、强制写入 4 通道 RGBA `TRANSPARENCY_MASK (-1)`（适配 [Anime2.5DRig](https://852wa.github.io/Anime2.5DRig/)），并支持对比原图找回漏拆的皇冠/头饰。
 3. **V2.5 2K WebGL2 ArtMesh 零脱模编译器（`v2_pack_compiler.py`）**：自动半身取景（脸高 ≥ 300px）+ 本地 Vulkan `realesrgan-x4plus-anime` 4x 去白边超分 + 面部分层拆分 + 自动导出 `512×512` 纯白底 Stage 0 正脸锚点。
 4. **全平台 AI 零门槛适配（国内 DeepSeek + 豆包/即梦 & 海外 Gemini 网页版 / GPT 全打通）**：
@@ -15,8 +15,8 @@
    - `v2_expression_patcher.py` 原生兼容 **2×2 四宫格** 与 **单张高稳模式（`c02.jpg`..`c13.webp` / 单格覆盖）**，支持 `.png/.jpg/.webp`、自动抗角落水印与中心分割线、亚像素对齐（误差 `< 0.3px`）与锁文件 100% 原子回滚。
 5. **开箱即用的独立 WebGL2 + AI 陪伴运行时（`runtime/`）**：
    - 纯 WebGL2 ArtMesh 统一运动学层级（发根/耳垂焊死 + 3 级级联弹簧物理 + Sobel 轮廓光 + GPU 粒子）；
-   - 独立 Python 服务端 `runtime/server.py`（零私人仓库依赖），支持任何 OpenAI 兼容接口（DeepSeek / OpenAI / Ollama）、零密钥 `--mock` 离线演示、可选 Edge-TTS / 本地 VOICEVOX、麦克风防回声打断与**结构化跨会话长期记忆库**（自动提取身份/偏好/忌口/约定、混合相关性召回并实时注入大模型 Prompt，支持 `/api/brain/memories` 增删查与 `/api/brain/reload` 人设热重载）；
-   - 全仓通过 `.gitattributes` 统一 `LF` 换行符并配备 Windows + Linux GitHub Actions 自动 CI（`17` 项自动化单元测试 + `--verify-provenance --check-lf` 安全溯源扫描）；
+   - 独立 Python 服务端 `runtime/server.py`（零私人仓库依赖），支持任何 OpenAI 兼容接口（DeepSeek / OpenAI / Ollama）、零密钥 `--mock` 离线演示、可选 Edge-TTS / 本地 VOICEVOX、运行时候选音色切换与试听（`/api/brain/voices` / `voice_select` / `voice_audition`）、**单轮多阶段表情/语气演出（`beats`）与真实音频时长同步（打断即取消未执行动作与口型）**、麦克风防回声打断与**结构化跨会话长期记忆库**（自动提取身份/偏好/忌口/约定、混合相关性召回并实时注入大模型 Prompt，支持 `/api/brain/memories` 增删查与 `/api/brain/reload` 人设热重载）；
+   - 全仓通过 `.gitattributes` 统一 `LF` 换行符并配备 Windows + Linux GitHub Actions 自动 CI（`22` 项自动化单元测试 + `--verify-provenance --check-lf` 安全溯源扫描）；
    - 内置 100% 原创 CC0/MIT 示例角色 **艾莉娅（Aria）**（`runtime/characters/aria/` 与 `examples/open_mascot_aria/`）。
 
 ---
@@ -29,7 +29,7 @@
 pip install -r requirements.txt
 ```
 
-### 2. 运行全部 17 项自动化单元测试与安全合规扫描
+### 2. 运行全部 22 项自动化单元测试与安全合规扫描
 
 ```bash
 python -B -m unittest discover -s tests -v
@@ -99,6 +99,7 @@ python tools/demon_workflow.py serve --port 8766 --char my_char --open-browser
 | [国内零翻墙（DeepSeek + 豆包）与纯网页 AI 路线指南](docs/domestic-and-web-ai-guide.md) | 零翻墙、零海外额度、零 IDE 也能用 DeepSeek + 豆包/即梦或 Gemini/GPT 网页版跑通全流程 |
 | [AI 协作操作手册（AGENTS.md）](AGENTS.md) | 任意新窗口/AI 编程助手打开本仓库后直接遵循的端到端建角 SOP 与防降级规范 |
 | [架构质量基线与 7 条防降级铁律](docs/architectural-baseline-protocol.md) | 禁止降级 Canvas2D / 禁止 Emoji 矢量嘴 / 强制 Stage 0 门禁 |
+| [Stage 0 V3 · 原创人格塑造、参考引导、解耦表情与自动配音](docs/stage0-v3-persona-and-expressions.md) | 4 种模式、自然语言参考解析、三源融合、字段锁定、低成本预览、任意语义 ID 表情与音色试听 |
 | [Stage 0 · 角色全网情报与专属表情挖掘指南](docs/stage0-character-research-and-expressions.md) | 10–16 套原作表情挑选、锚点生成提示词规范与亚像素解耦提取 |
 | [01 · 项目介绍与工作流理念](docs/introduction.md) | 适合谁、自动化边界与人工介入说明 |
 | [02 · 端到端标准生产流程](docs/workflow.md) | 全流程地图与效率对比 |

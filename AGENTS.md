@@ -27,7 +27,11 @@
 - 若使用会话内图像编辑，导入候选时必须显式标注 `--channel agent_assisted --model-label "<模型>"`；网页接力标注 `--channel web_manual_relay`。
 - 下游 See-through 与 `repair-psd --src` **必须**使用 `standardized/<char_id>_seethrough_ready.png`，严禁回填带场景的 `01_original.*`。合格标准立绘可使用 `--mode keep` 跳过重绘，或直接跳过 Stage −1 进入 Stage 0 + Step 1。
 
-### Stage 0：全网角色情报与 10–16 套标志性表情挖掘（强制前置）
+### Stage 0：角色情报、原创人格塑造与解耦专属表情规划（强制前置 · V3 四模式）
+- 详见 `docs/stage0-v3-persona-and-expressions.md` 与 `docs/stage0-character-research-and-expressions.md`。支持 `canon`（原作还原）、`reference`（参考角色引导原创）、`assisted`（关键词辅助原创）、`autonomous`（仅插画自主原创）四种模式（`--mode auto` 自动判断，允许覆盖）。
+- **原创与参考边界**：对原创角色**严禁虚构**官方原作、发行年份、制作公司或声优；明确区分来源 A `user_facts`（最高优先级）、来源 B `reference_inspirations`（先联网调研 9 维度抽象特质，**严禁**继承姓名/职业/服装/剧情/台词库/声优克隆）与来源 C `visual_inspirations`（仅作灵感，不作事实）。表情生图提示词严禁混入参考角色姓名或外貌特征。
+- **低成本预览与按需增量重建**：在生成整套表情图前，先用 `create-persona` 生成 `character_profile.json`、`expression_plan.json` 与 `STAGE0_PREVIEW.md`，并用 `match-voice --audition` 匹配公开音色（严禁克隆）。修改性格/声音/表情方案只更新对应 JSON，严禁重跑 See-through 或覆盖 `assets/`。
+- **解耦表情 ID**：支持任意语义化 snake_case ID 与 4–24 套表情（不再强绑 `c01–c16`），生图前可用 `compile-expression-plan` 预览，生图后用 `patch-expressions --plan ...` 编译；同时 100% 兼容 V2.5 旧包。
 1. **动漫角色**：联网搜索目标角色的官方设定、原作动画原画帧与高人气二创表情包（详见 `docs/stage0-character-research-and-expressions.md`）；**Galgame 角色**：优先直接解析游戏剧本与代表性人物台词深剖性格，并用游戏原画差分立绘直接提供表情参考。
 2. 总结该角色的**原作视觉语法**（例如：是否禁用卡通汗滴、惯用斜线红晕还是柔粉渐变、额头压迫阴影风格、招牌嘴型）。
 3. 精选 **10–16 套最贴合该角色灵魂的互动表情**（日常淡然、招牌得意、委屈泪目、大哭/惊恐、呆滞、惊讶、兴奋星星眼、开心大笑、死鱼眼、鼓腮、眨眼彩蛋、犯困、闭眼享受、温柔笑、冷酷认真等）。

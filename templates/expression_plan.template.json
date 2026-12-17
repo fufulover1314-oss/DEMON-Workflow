@@ -1,0 +1,105 @@
+{
+  "schema_version": "3.0.0",
+  "character_id": "my_character_id",
+  "display_name": {
+    "zh": "你的角色中文名",
+    "en": "YourCharacter"
+  },
+  "style_summary": "填写原画线稿与配色风格摘要",
+  "default_preset": "default_neutral",
+  "headrub_preset": "cozy_closed",
+  "poke_preset": "light_pout",
+  "batches": [
+    {
+      "name": "batch1_raw",
+      "slots": ["gentle_smile", "playful_tease", "cozy_closed", "light_pout"]
+    }
+  ],
+  "expressions": [
+    {
+      "id": "default_neutral",
+      "code": "B01",
+      "label": "自然常态",
+      "category": "base",
+      "mode": "base_live",
+      "semantic_tags": ["neutral", "daily"],
+      "trigger_conditions": ["日常默认待机与普通对话"],
+      "desc": "启用实时分眼视线追踪与自然眨眼",
+      "visual_features": {
+        "zh": "自然清澈的平视双眸，柔和细眉，平静轻闭嘴",
+        "en": "Clear natural straight-ahead eyes, relaxed eyebrows, softly closed neutral mouth"
+      },
+      "mouth": { "mouth_id": "mouth_closed", "extract_mouth": false },
+      "voice_style": { "speechTone": "neutral", "rate_delta": "+0%", "pitch_delta": "+0Hz", "energy": "medium" },
+      "motion": { "blinkable": true, "impulse_rot": 0.0, "impulse_bounce": 0.0, "particles": null }
+    },
+    {
+      "id": "gentle_smile",
+      "code": "P01",
+      "label": "柔和微笑",
+      "category": "personality",
+      "mode": "overlay",
+      "semantic_tags": ["happy", "warm"],
+      "trigger_conditions": ["打招呼、收到感谢或心情愉快时"],
+      "desc": "自然温暖的浅笑",
+      "visual_features": {
+        "zh": "眉眼温和舒展，眼神明亮带笑，自然浅笑嘴角",
+        "en": "Warm relaxed eyebrows, bright smiling eyes, gentle natural smile"
+      },
+      "mouth": { "mouth_id": "mouth_smile", "extract_mouth": true },
+      "voice_style": { "speechTone": "happy", "rate_delta": "+4%", "pitch_delta": "+2Hz", "energy": "medium" },
+      "motion": { "blinkable": true, "impulse_rot": 0.07, "impulse_bounce": 28.0, "particles": null }
+    },
+    {
+      "id": "playful_tease",
+      "code": "S01",
+      "label": "轻巧打趣",
+      "category": "signature",
+      "mode": "overlay",
+      "semantic_tags": ["tease", "smug", "playful"],
+      "trigger_conditions": ["开善意玩笑或轻松调侃时"],
+      "desc": "带一点狡黠笑意的招牌表情",
+      "visual_features": {
+        "zh": "半眯含笑眼神，嘴角微翘带一点狡黠笑意",
+        "en": "Half-lidded amused eyes, light playful upturned smirk"
+      },
+      "mouth": { "mouth_id": "mouth_smirk", "extract_mouth": true },
+      "voice_style": { "speechTone": "happy", "rate_delta": "+2%", "pitch_delta": "+1Hz", "energy": "medium" },
+      "motion": { "blinkable": true, "impulse_rot": 0.09, "impulse_bounce": 24.0, "particles": null }
+    },
+    {
+      "id": "cozy_closed",
+      "code": "S02",
+      "label": "安心闭眼",
+      "category": "signature",
+      "mode": "overlay",
+      "semantic_tags": ["headrub", "bliss", "rest"],
+      "trigger_conditions": ["被摸头或惬意放松时"],
+      "desc": "闭眼放松神态",
+      "visual_features": {
+        "zh": "双眼安心轻闭，眉眼放松，带一丝浅浅笑意",
+        "en": "Peacefully closed eyes, relaxed brows, faint contented smile"
+      },
+      "mouth": { "mouth_id": "mouth_smile", "extract_mouth": false },
+      "voice_style": { "speechTone": "soft", "rate_delta": "-6%", "pitch_delta": "-1Hz", "energy": "low" },
+      "motion": { "blinkable": false, "impulse_rot": 0.08, "impulse_bounce": 20.0, "particles": "headrub" }
+    },
+    {
+      "id": "light_pout",
+      "code": "P02",
+      "label": "小声抗议",
+      "category": "personality",
+      "mode": "overlay",
+      "semantic_tags": ["poke", "pout", "annoyed"],
+      "trigger_conditions": ["被戳一戳或轻微不满时"],
+      "desc": "轻微抗议的撇嘴",
+      "visual_features": {
+        "zh": "双眉轻蹙，微瞥眼神，小小撇嘴表达轻微抗议",
+        "en": "Lightly furrowed brows, slight sidelong glance, small pout mouth"
+      },
+      "mouth": { "mouth_id": "mouth_pout", "extract_mouth": true },
+      "voice_style": { "speechTone": "angry", "rate_delta": "+4%", "pitch_delta": "+2Hz", "energy": "medium" },
+      "motion": { "blinkable": true, "impulse_rot": -0.12, "impulse_bounce": 32.0, "particles": null }
+    }
+  ]
+}
