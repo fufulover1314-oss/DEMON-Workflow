@@ -128,6 +128,10 @@ export class WebGL2MeshRenderer {
         vec4 tex = texture(uTex, vUv);
         float a = tex.a;
         if (a < 0.004) discard;
+        if (uMatType == 3) {
+          outColor = vec4(tex.rgb * uOpacity, a * uOpacity);
+          return;
+        }
 
         vec3 rgb = tex.rgb / max(a, 0.004);
         rgb *= uAmbientTint;

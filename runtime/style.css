@@ -42,6 +42,15 @@ body {
 }
 
 .controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.extras-bar { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+body.transparent-mode { background: transparent; }
+.stage-wrap.transparent-mode {
+  background: transparent;
+  border-color: rgba(122, 200, 255, 0.25);
+}
+.stage-wrap.scene-mode {
+  background: #4eaef6;
+}
 select, input, .btn {
   background: #1c243c;
   color: var(--text);
