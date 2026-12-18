@@ -1,0 +1,1000 @@
+{
+  "schema_version": 3,
+  "character_id": "shio",
+  "asset_mode": "stage0_overlays",
+  "default_preset": "bright_daily_greeting",
+  "headrub_preset": "headrub_melt",
+  "poke_preset": "pouty_protest",
+  "ui_title": "9 套「小汐」Stage 0 专属原画表情",
+  "mouth_ui": [
+    {
+      "id": "mouth_smile",
+      "label": "微笑"
+    },
+    {
+      "id": "mouth_closed",
+      "label": "平静闭嘴"
+    },
+    {
+      "id": "mouth_open_happy",
+      "label": "开心张口"
+    },
+    {
+      "id": "mouth_parted",
+      "label": "微张"
+    },
+    {
+      "id": "mouth_pout",
+      "label": "撇嘴"
+    },
+    {
+      "id": "mouth_smirk",
+      "label": "浅勾笑"
+    },
+    {
+      "id": "mouth_small_o",
+      "label": "小O"
+    },
+    {
+      "id": "mouth_open_soft",
+      "label": "自然张口"
+    },
+    {
+      "id": "mouth_open_shout",
+      "label": "大喊/高声"
+    },
+    {
+      "id": "mouth_grit",
+      "label": "轻咬/倔强"
+    }
+  ],
+  "presets": {
+    "bright_daily_greeting": {
+      "code": "B01",
+      "label": "元气日常",
+      "category": "base",
+      "intensity": 0.45,
+      "desc": "明亮轻快的日常底色，眼神清透，嘴角自然上扬。",
+      "semantic_tags": [
+        "neutral",
+        "daily",
+        "happy"
+      ],
+      "trigger_conditions": [
+        "日常待机、打招呼、普通对话时"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "眉毛自然舒展，眼睑轻抬",
+        "pupils_and_gaze": "冰蓝瞳孔明亮，视线平视",
+        "mouth_and_blush": "嘴角小幅上扬，双颊淡粉"
+      },
+      "speechTone": "happy",
+      "voice_style": {
+        "speechTone": "happy",
+        "rate_delta": "+4%",
+        "pitch_delta": "+3Hz",
+        "energy": "medium"
+      },
+      "mouth": "mouth_smile",
+      "overlay": null,
+      "render_mode": "base_live",
+      "blinkable": true,
+      "motion": {
+        "impulse_rot": 0.02,
+        "impulse_bounce": 6.0,
+        "particles": null
+      },
+      "browLY": -4.8,
+      "browRY": -4.8,
+      "browLRot": -0.06,
+      "browRRot": 0.06,
+      "browLCurve": 3.8,
+      "browRCurve": 3.8,
+      "eyeSquint": 0.0,
+      "happyEye": 0.22,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.05,
+      "eyeSparkle": 0.65,
+      "blush": 0.3,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": 0.0,
+      "headPitch": 0.0,
+      "shiver": 0.0,
+      "cheekPuff": 0.0
+    },
+    "focused_report": {
+      "code": "S01",
+      "label": "认真汇报",
+      "category": "signature",
+      "intensity": 0.7,
+      "desc": "收心认真的小大人状态，眉头轻压，嘴唇抿稳。",
+      "semantic_tags": [
+        "serious",
+        "report",
+        "focused"
+      ],
+      "trigger_conditions": [
+        "需要确认步骤、处理正事、汇报进展时"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "眉心轻压，眼睑略收",
+        "pupils_and_gaze": "瞳孔聚焦，视线稳定",
+        "mouth_and_blush": "嘴唇抿直，腮红略淡"
+      },
+      "speechTone": "neutral",
+      "voice_style": {
+        "speechTone": "neutral",
+        "rate_delta": "-4%",
+        "pitch_delta": "-2Hz",
+        "energy": "medium"
+      },
+      "mouth": "mouth_closed",
+      "overlay": "assets/expressions/expr_upper_focused_report.png",
+      "render_mode": "overlay",
+      "blinkable": true,
+      "motion": {
+        "impulse_rot": 0.0,
+        "impulse_bounce": 2.0,
+        "particles": null
+      },
+      "browLY": 0.0,
+      "browRY": 0.0,
+      "browLRot": 0.0,
+      "browRRot": 0.0,
+      "browLCurve": 0.0,
+      "browRCurve": 0.0,
+      "eyeSquint": 0.0,
+      "happyEye": 0.0,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.0,
+      "eyeSparkle": 0.0,
+      "blush": 0.0,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": 0.0,
+      "headPitch": -0.04,
+      "shiver": 0.0,
+      "eye_rig": {
+        "L": {
+          "box": [
+            27,
+            166,
+            171,
+            104
+          ],
+          "skin": "assets/expressions/eye_rigs/focused_report_L_skin.png",
+          "upper_y": 211.0,
+          "lower_y": 249.0,
+          "close_y": 246.0,
+          "lash_anchor_y": 214.0,
+          "open_scale_y": 1.0,
+          "lash_squash_open": 1.0,
+          "iris_offset": [
+            -0.2,
+            -1.0
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.16
+        },
+        "R": {
+          "box": [
+            253,
+            166,
+            162,
+            102
+          ],
+          "skin": "assets/expressions/eye_rigs/focused_report_R_skin.png",
+          "upper_y": 210.0,
+          "lower_y": 246.0,
+          "close_y": 243.0,
+          "lash_anchor_y": 211.0,
+          "open_scale_y": 0.923,
+          "lash_squash_open": 1.0,
+          "iris_offset": [
+            0.4,
+            -0.4
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.16
+        }
+      },
+      "ahoge": {
+        "lift_rad": -0.03,
+        "stretch_y": 0.02
+      },
+      "cheekPuff": 0.0
+    },
+    "sparkle_proud_beam": {
+      "code": "P01",
+      "label": "小骄傲",
+      "category": "personality",
+      "intensity": 0.8,
+      "desc": "眼睛发亮、笑容绽开，呆毛轻弹，开心得很直接。",
+      "semantic_tags": [
+        "happy",
+        "sparkle",
+        "praise"
+      ],
+      "trigger_conditions": [
+        "被夸奖、顺利完成帮忙后"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "眉毛上扬，眼睑打开",
+        "pupils_and_gaze": "瞳孔高光增强，视线明亮",
+        "mouth_and_blush": "嘴角明显上扬，双颊红晕加深"
+      },
+      "speechTone": "happy",
+      "voice_style": {
+        "speechTone": "happy",
+        "rate_delta": "+8%",
+        "pitch_delta": "+6Hz",
+        "energy": "high"
+      },
+      "mouth": "mouth_open_happy",
+      "overlay": "assets/expressions/expr_upper_sparkle_proud_beam.png",
+      "render_mode": "overlay",
+      "blinkable": true,
+      "motion": {
+        "impulse_rot": 0.05,
+        "impulse_bounce": 22.0,
+        "particles": "sparkle"
+      },
+      "browLY": 0.0,
+      "browRY": 0.0,
+      "browLRot": 0.0,
+      "browRRot": 0.0,
+      "browLCurve": 0.0,
+      "browRCurve": 0.0,
+      "eyeSquint": 0.0,
+      "happyEye": 0.0,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.0,
+      "eyeSparkle": 0.0,
+      "blush": 0.0,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": 0.04,
+      "headPitch": -0.08,
+      "shiver": 0.0,
+      "eye_rig": {
+        "L": {
+          "box": [
+            27,
+            166,
+            171,
+            104
+          ],
+          "skin": "assets/expressions/eye_rigs/sparkle_proud_beam_L_skin.png",
+          "upper_y": 210.0,
+          "lower_y": 251.0,
+          "close_y": 248.0,
+          "lash_anchor_y": 214.0,
+          "open_scale_y": 1.079,
+          "lash_squash_open": 1.0,
+          "iris_offset": [
+            0.3,
+            0.1
+          ],
+          "iris_scale": 1.03,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.92
+        },
+        "R": {
+          "box": [
+            253,
+            166,
+            162,
+            102
+          ],
+          "skin": "assets/expressions/eye_rigs/sparkle_proud_beam_R_skin.png",
+          "upper_y": 211.0,
+          "lower_y": 248.0,
+          "close_y": 245.0,
+          "lash_anchor_y": 211.0,
+          "open_scale_y": 0.949,
+          "lash_squash_open": 1.0,
+          "iris_offset": [
+            0.2,
+            0.6
+          ],
+          "iris_scale": 1.03,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.92
+        }
+      },
+      "ahoge": {
+        "lift_rad": -0.1,
+        "stretch_y": 0.06,
+        "impulse_rad": -0.9,
+        "impulse_stretch": 0.6
+      },
+      "cheekPuff": 0.0
+    },
+    "gentle_comfort_lean": {
+      "code": "K01",
+      "label": "轻声安慰",
+      "category": "signature",
+      "intensity": 0.55,
+      "desc": "眼神放软，嘴角轻抿成温柔弧度，先陪着不急着说教。",
+      "semantic_tags": [
+        "comfort",
+        "soft",
+        "warm"
+      ],
+      "trigger_conditions": [
+        "用户低落、疲惫、需要陪伴时"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "眉头放松微垂，眼睑柔和",
+        "pupils_and_gaze": "视线温和停留",
+        "mouth_and_blush": "嘴角轻抿上扬，腮红柔和"
+      },
+      "speechTone": "soft",
+      "voice_style": {
+        "speechTone": "soft",
+        "rate_delta": "-8%",
+        "pitch_delta": "-2Hz",
+        "energy": "low"
+      },
+      "mouth": "mouth_smile",
+      "overlay": "assets/expressions/expr_upper_gentle_comfort_lean.png",
+      "render_mode": "overlay",
+      "blinkable": true,
+      "motion": {
+        "impulse_rot": -0.02,
+        "impulse_bounce": 3.0,
+        "particles": "soft"
+      },
+      "browLY": 0.0,
+      "browRY": 0.0,
+      "browLRot": 0.0,
+      "browRRot": 0.0,
+      "browLCurve": 0.0,
+      "browRCurve": 0.0,
+      "eyeSquint": 0.0,
+      "happyEye": 0.0,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.0,
+      "eyeSparkle": 0.0,
+      "blush": 0.0,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": 0.032,
+      "headPitch": 0.06,
+      "shiver": 0.0,
+      "eye_rig": {
+        "L": {
+          "box": [
+            27,
+            166,
+            171,
+            104
+          ],
+          "skin": "assets/expressions/eye_rigs/gentle_comfort_lean_L_skin.png",
+          "upper_y": 213.0,
+          "lower_y": 250.0,
+          "close_y": 247.0,
+          "lash_anchor_y": 214.0,
+          "open_scale_y": 0.974,
+          "lash_squash_open": 1.0,
+          "iris_offset": [
+            0.1,
+            0.9
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.16
+        },
+        "R": {
+          "box": [
+            253,
+            166,
+            162,
+            102
+          ],
+          "skin": "assets/expressions/eye_rigs/gentle_comfort_lean_R_skin.png",
+          "upper_y": 209.0,
+          "lower_y": 246.0,
+          "close_y": 243.0,
+          "lash_anchor_y": 211.0,
+          "open_scale_y": 0.949,
+          "lash_squash_open": 1.0,
+          "iris_offset": [
+            0.2,
+            -0.9
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.16
+        }
+      },
+      "ahoge": {
+        "lift_rad": 0.04,
+        "stretch_y": -0.02
+      },
+      "cheekPuff": 0.0
+    },
+    "sleepy_soft_blink": {
+      "code": "U01",
+      "label": "犯困慢眨",
+      "category": "subtle",
+      "intensity": 0.5,
+      "desc": "眼皮半垂、眨眼变慢，嘴角放松，仍努力保持清醒。",
+      "semantic_tags": [
+        "tired",
+        "sleepy",
+        "soft"
+      ],
+      "trigger_conditions": [
+        "长时间空闲、深夜、用户也显得疲惫时"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "眼睑半垂，眉毛放松",
+        "pupils_and_gaze": "视线略低，高光变柔",
+        "mouth_and_blush": "嘴唇微松，腮红变淡"
+      },
+      "speechTone": "soft",
+      "voice_style": {
+        "speechTone": "soft",
+        "rate_delta": "-10%",
+        "pitch_delta": "-4Hz",
+        "energy": "low"
+      },
+      "mouth": "mouth_parted",
+      "overlay": "assets/expressions/expr_upper_sleepy_soft_blink.png",
+      "render_mode": "overlay",
+      "blinkable": true,
+      "motion": {
+        "impulse_rot": -0.03,
+        "impulse_bounce": 1.0,
+        "particles": null
+      },
+      "browLY": 0.0,
+      "browRY": 0.0,
+      "browLRot": 0.0,
+      "browRRot": 0.0,
+      "browLCurve": 0.0,
+      "browRCurve": 0.0,
+      "eyeSquint": 0.0,
+      "happyEye": 0.0,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.0,
+      "eyeSparkle": 0.0,
+      "blush": 0.0,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": 0.038,
+      "headPitch": 0.12,
+      "shiver": 0.0,
+      "transition": {
+        "blend_rate": 6.0,
+        "overlay_fade_in_s": 0.24,
+        "overlay_fade_out_s": 0.28,
+        "hold_s": 1.8
+      },
+      "eye_rig": {
+        "L": {
+          "box": [
+            27,
+            166,
+            171,
+            104
+          ],
+          "skin": "assets/expressions/eye_rigs/sleepy_soft_blink_L_skin.png",
+          "upper_y": 224.0,
+          "lower_y": 248.0,
+          "close_y": 245.0,
+          "lash_anchor_y": 214.0,
+          "open_scale_y": 0.9,
+          "lash_squash_open": 0.8,
+          "iris_offset": [
+            0.1,
+            2.0
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 4.5,
+          "max_gaze_y": 2.6,
+          "sparkle": 0.16
+        },
+        "R": {
+          "box": [
+            253,
+            166,
+            162,
+            102
+          ],
+          "skin": "assets/expressions/eye_rigs/sleepy_soft_blink_R_skin.png",
+          "upper_y": 219.0,
+          "lower_y": 245.0,
+          "close_y": 242.0,
+          "lash_anchor_y": 211.0,
+          "open_scale_y": 0.9,
+          "lash_squash_open": 0.8,
+          "iris_offset": [
+            0.2,
+            5.0
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 4.5,
+          "max_gaze_y": 2.6,
+          "sparkle": 0.16
+        }
+      },
+      "ahoge": {
+        "lift_rad": 0.17,
+        "stretch_y": -0.06
+      },
+      "cheekPuff": 0.0
+    },
+    "pouty_protest": {
+      "code": "A01",
+      "label": "鼓腮抗议",
+      "category": "personality",
+      "intensity": 0.65,
+      "desc": "脸颊鼓起、眉毛微压，认真抗议但不真生气。",
+      "semantic_tags": [
+        "poke",
+        "annoyed",
+        "pout"
+      ],
+      "trigger_conditions": [
+        "被戳、被逗过头、被当成小孩时"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "眉头轻压，眼睑微收",
+        "pupils_and_gaze": "视线直直看回去",
+        "mouth_and_blush": "嘴唇嘟起，双颊鼓胀泛红"
+      },
+      "speechTone": "angry",
+      "voice_style": {
+        "speechTone": "angry",
+        "rate_delta": "+2%",
+        "pitch_delta": "+2Hz",
+        "energy": "medium"
+      },
+      "mouth": "mouth_pout",
+      "overlay": "assets/expressions/expr_upper_pouty_protest.png",
+      "render_mode": "overlay",
+      "blinkable": true,
+      "motion": {
+        "impulse_rot": 0.04,
+        "impulse_bounce": 8.0,
+        "particles": "angry"
+      },
+      "browLY": 0.0,
+      "browRY": 0.0,
+      "browLRot": 0.0,
+      "browRRot": 0.0,
+      "browLCurve": 0.0,
+      "browRCurve": 0.0,
+      "eyeSquint": 0.0,
+      "happyEye": 0.0,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.0,
+      "eyeSparkle": 0.0,
+      "blush": 0.0,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": -0.042,
+      "headPitch": 0.065,
+      "shiver": 0.0,
+      "eye_rig": {
+        "L": {
+          "box": [
+            27,
+            166,
+            171,
+            104
+          ],
+          "skin": "assets/expressions/eye_rigs/pouty_protest_L_skin.png",
+          "upper_y": 211.0,
+          "lower_y": 251.0,
+          "close_y": 248.0,
+          "lash_anchor_y": 214.0,
+          "open_scale_y": 1.053,
+          "lash_squash_open": 1.0,
+          "iris_offset": [
+            -4.8,
+            -1.0
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 5.5,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.16
+        },
+        "R": {
+          "box": [
+            253,
+            166,
+            162,
+            102
+          ],
+          "skin": "assets/expressions/eye_rigs/pouty_protest_R_skin.png",
+          "upper_y": 207.0,
+          "lower_y": 249.0,
+          "close_y": 246.0,
+          "lash_anchor_y": 211.0,
+          "open_scale_y": 1.077,
+          "lash_squash_open": 1.0,
+          "iris_offset": [
+            -6.0,
+            0.1
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 5.5,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.16
+        }
+      },
+      "ahoge": {
+        "lift_rad": -0.06,
+        "stretch_y": 0.03,
+        "impulse_rad": -0.6,
+        "impulse_stretch": 0.3
+      },
+      "cheekPuff": 0.88
+    },
+    "earned_smug_glance": {
+      "code": "P02",
+      "label": "小得意",
+      "category": "personality",
+      "intensity": 0.6,
+      "desc": "下巴微抬、嘴角一侧轻挑，得意只到小骄傲程度。",
+      "semantic_tags": [
+        "tease",
+        "smug",
+        "happy"
+      ],
+      "trigger_conditions": [
+        "被逗后反将一军、事情做得漂亮时"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "一侧眉毛轻抬",
+        "pupils_and_gaze": "视线略带俏皮",
+        "mouth_and_blush": "嘴角单侧轻挑，腮红淡淡"
+      },
+      "speechTone": "happy",
+      "voice_style": {
+        "speechTone": "happy",
+        "rate_delta": "+3%",
+        "pitch_delta": "+3Hz",
+        "energy": "medium"
+      },
+      "mouth": "mouth_smirk",
+      "overlay": "assets/expressions/expr_upper_earned_smug_glance.png",
+      "render_mode": "overlay",
+      "blinkable": true,
+      "motion": {
+        "impulse_rot": 0.03,
+        "impulse_bounce": 10.0,
+        "particles": null
+      },
+      "browLY": 0.0,
+      "browRY": 0.0,
+      "browLRot": 0.0,
+      "browRRot": 0.0,
+      "browLCurve": 0.0,
+      "browRCurve": 0.0,
+      "eyeSquint": 0.0,
+      "happyEye": 0.0,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.0,
+      "eyeSparkle": 0.0,
+      "blush": 0.0,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": 0.045,
+      "headPitch": -0.06,
+      "shiver": 0.0,
+      "eye_rig": {
+        "L": {
+          "box": [
+            27,
+            166,
+            171,
+            104
+          ],
+          "skin": "assets/expressions/eye_rigs/earned_smug_glance_L_skin.png",
+          "upper_y": 219.5,
+          "lower_y": 249.0,
+          "close_y": 246.0,
+          "lash_anchor_y": 214.0,
+          "open_scale_y": 0.95,
+          "lash_squash_open": 0.86,
+          "iris_offset": [
+            0.2,
+            2.5
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.16
+        },
+        "R": {
+          "box": [
+            253,
+            166,
+            162,
+            102
+          ],
+          "skin": "assets/expressions/eye_rigs/earned_smug_glance_R_skin.png",
+          "upper_y": 214.5,
+          "lower_y": 246.0,
+          "close_y": 243.0,
+          "lash_anchor_y": 211.0,
+          "open_scale_y": 0.95,
+          "lash_squash_open": 0.86,
+          "iris_offset": [
+            0.1,
+            1.1
+          ],
+          "iris_scale": 1.0,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.16
+        }
+      },
+      "ahoge": {
+        "lift_rad": -0.05,
+        "stretch_y": 0.03
+      },
+      "cheekPuff": 0.0
+    },
+    "headrub_melt": {
+      "code": "K02",
+      "label": "摸头融化",
+      "category": "signature",
+      "intensity": 0.7,
+      "desc": "眼睛弯成柔和弧度，耳尖泛红，呆毛轻轻晃动。",
+      "semantic_tags": [
+        "headrub",
+        "shy",
+        "soft"
+      ],
+      "trigger_conditions": [
+        "被摸头、被温柔对待时"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "眉毛放松，眼睑弯成柔和弧度",
+        "pupils_and_gaze": "视线微垂，高光柔和",
+        "mouth_and_blush": "嘴角轻抿上扬，耳尖与双颊泛红"
+      },
+      "speechTone": "flustered",
+      "voice_style": {
+        "speechTone": "flustered",
+        "rate_delta": "-6%",
+        "pitch_delta": "+1Hz",
+        "energy": "low"
+      },
+      "mouth": "mouth_smile",
+      "overlay": "assets/expressions/expr_upper_headrub_melt.png",
+      "render_mode": "overlay",
+      "blinkable": false,
+      "motion": {
+        "impulse_rot": 0.02,
+        "impulse_bounce": 4.0,
+        "particles": "soft"
+      },
+      "browLY": 0.0,
+      "browRY": 0.0,
+      "browLRot": 0.0,
+      "browRRot": 0.0,
+      "browLCurve": 0.0,
+      "browRCurve": 0.0,
+      "eyeSquint": 0.0,
+      "happyEye": 0.0,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.0,
+      "eyeSparkle": 0.0,
+      "blush": 0.0,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": 0.05,
+      "headPitch": 0.135,
+      "shiver": 0.0,
+      "ahoge": {
+        "lift_rad": 0.11,
+        "stretch_y": -0.04
+      },
+      "cheekPuff": 0.0,
+      "breathScale": 0.84
+    },
+    "startled_ahoge_pop": {
+      "code": "X01",
+      "label": "呆毛竖起",
+      "category": "subtle",
+      "intensity": 0.75,
+      "desc": "眼睛睁圆、嘴巴微张，呆毛竖起，随即快速回神。",
+      "semantic_tags": [
+        "surprised",
+        "alert"
+      ],
+      "trigger_conditions": [
+        "突然被叫到、突发状况、意外消息时"
+      ],
+      "facial_anatomy": {
+        "brows_and_lids": "眉毛抬高，眼睑睁圆",
+        "pupils_and_gaze": "瞳孔微缩，视线定住",
+        "mouth_and_blush": "嘴唇微张成小圆，腮红一瞬加深"
+      },
+      "speechTone": "neutral",
+      "voice_style": {
+        "speechTone": "neutral",
+        "rate_delta": "+6%",
+        "pitch_delta": "+8Hz",
+        "energy": "high"
+      },
+      "mouth": "mouth_small_o",
+      "overlay": "assets/expressions/expr_upper_startled_ahoge_pop.png",
+      "render_mode": "overlay",
+      "blinkable": true,
+      "motion": {
+        "impulse_rot": 0.0,
+        "impulse_bounce": 18.0,
+        "particles": null
+      },
+      "browLY": 0.0,
+      "browRY": 0.0,
+      "browLRot": 0.0,
+      "browRRot": 0.0,
+      "browLCurve": 0.0,
+      "browRCurve": 0.0,
+      "eyeSquint": 0.0,
+      "happyEye": 0.0,
+      "closedHappy": 0.0,
+      "closedCalm": 0.0,
+      "irisScale": 1.0,
+      "eyeSparkle": 0.0,
+      "blush": 0.0,
+      "blushLines": 0.0,
+      "tears": 0.0,
+      "sweat": 0.0,
+      "gazeAvertX": 0.0,
+      "gazeAvertY": 0.0,
+      "headTilt": 0.015,
+      "headPitch": -0.115,
+      "shiver": 0.0,
+      "transition": {
+        "blend_rate": 14.5,
+        "overlay_fade_in_s": 0.08,
+        "overlay_fade_out_s": 0.18,
+        "hold_s": 1.1
+      },
+      "eye_rig": {
+        "L": {
+          "box": [
+            27,
+            166,
+            171,
+            104
+          ],
+          "skin": "assets/expressions/eye_rigs/startled_ahoge_pop_L_skin.png",
+          "upper_y": 203.0,
+          "lower_y": 253.0,
+          "close_y": 250.0,
+          "lash_anchor_y": 214.0,
+          "open_scale_y": 1.22,
+          "lash_squash_open": 1.14,
+          "iris_offset": [
+            -0.2,
+            -3.0
+          ],
+          "iris_scale": 1.07,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.55
+        },
+        "R": {
+          "box": [
+            253,
+            166,
+            162,
+            102
+          ],
+          "skin": "assets/expressions/eye_rigs/startled_ahoge_pop_R_skin.png",
+          "upper_y": 200.5,
+          "lower_y": 252.0,
+          "close_y": 249.0,
+          "lash_anchor_y": 211.0,
+          "open_scale_y": 1.22,
+          "lash_squash_open": 1.14,
+          "iris_offset": [
+            -0.4,
+            -3.0
+          ],
+          "iris_scale": 1.07,
+          "gaze_enabled": true,
+          "max_gaze_x": 7.8,
+          "max_gaze_y": 4.2,
+          "sparkle": 0.55
+        }
+      },
+      "ahoge": {
+        "lift_rad": -0.27,
+        "stretch_y": 0.16,
+        "impulse_rad": -2.6,
+        "impulse_stretch": 1.9
+      },
+      "cheekPuff": 0.0
+    }
+  },
+  "reaction_speed": {
+    "preset": "snappy",
+    "param_blend_rate": 10.8,
+    "overlay_fade_in_s": 0.11,
+    "overlay_fade_out_s": 0.18,
+    "head_stiffness_scale": 1.18,
+    "head_damping_scale": 0.94,
+    "return_to_base_delay_s": 1.0
+  },
+  "expression_style_map": {
+    "when_angry": "不吼不闹，先抿嘴沉默半拍，再认真指出问题，眉心轻压。",
+    "when_happy": "眼睛先亮起来，嘴角上扬，呆毛轻轻弹一下。",
+    "when_sad": "不嚎哭，眼尾下垂、嘴唇抿紧，视线会短暂移开。",
+    "when_shy": "耳尖泛红，视线飘向一侧，手指去拨麻花辫。",
+    "when_surprised": "眼睛睁圆、嘴巴微张，呆毛竖起，随即快速回神。",
+    "when_affectionate": "靠近一点、声音放软，眼神停留时间变长。",
+    "when_tired": "眼皮半垂、眨眼变慢，嘴角放松，但仍努力保持站直。",
+    "when_confused": "歪头、眉毛一高一低，嘴唇微抿成小问号。"
+  },
+  "omitted_emotions": [
+    "夸张大哭：性格直率认真，不会用大哭博关注",
+    "阴冷讥笑：没有恶意嘲讽面",
+    "惊恐石化：遇事会紧张但不会定住不动",
+    "油腻得意：得意只到“小骄傲”程度"
+  ]
+}

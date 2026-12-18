@@ -21,8 +21,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ---
-Note on Example Assets:
-The original procedural mascot "Aria" under `examples/open_mascot_aria/` and
-`docs/images/aria_*.png` is dual-licensed under CC0-1.0 and MIT.
+Note on Example & Mascot Assets:
+- The original procedural mascot "Aria" under `examples/open_mascot_aria/`,
+  `runtime/characters/aria/`, and `docs/images/aria_*.png` is dual-licensed
+  under CC0-1.0 and MIT.
+- The original official showcase mascot "Shio" (小汐) under
+  `runtime/characters/shio/` and `docs/images/shio_*` is owned by the
+  repository author (`fufulover1314-oss`) and released under CC-BY-NC-4.0
+  (attribution required, non-commercial use); see
+  `runtime/characters/shio/ASSET_LICENSE.md`.
 Third-party upstream tools and model weights are NOT bundled in this repository;
 see `THIRD_PARTY_NOTICES.md` and `MODEL_LICENSES.md`.

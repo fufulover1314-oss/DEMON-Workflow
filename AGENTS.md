@@ -1,4 +1,4 @@
-# AGENTS.md — DEMON-Workflow V2.5 AI 协作操作手册
+# AGENTS.md — DEMON-Workflow V3.0 AI 协作操作手册
 
 > 本文件供 **任何 AI 编程助手（Antigravity / Codex / Claude Code / Cursor 等）** 在全新独立会话中打开本仓库时直接遵循。当用户提供一张动漫或 Galgame 角色立绘要求制作 2.5D 桌宠角色时，必须严格按本手册执行，**严禁偷懒降级**。
 
@@ -96,15 +96,16 @@ python tools/demon_workflow.py serve --port 8766 --char "<char_id>" --open-brows
 在浏览器中逐项确认：
 - **0 Console 报错 / 0 WebGL 报错 / 0 HTTP 404**；
 - 鼠标移动时转头、视线、3 级发丝与耳饰物理自然且**零脱模**；
-- 点击全部专属表情按钮过渡顺滑、无下颌色差接缝、睁眼表情保留周期性自然眨眼；
-- 说话测试时嘴部切换流畅、**零双嘴重影**，按住头顶揉头发可触发闭眼享受；
+- 点击全部专属表情按钮过渡顺滑、无下颌色差接缝；睁眼表情正反向眨眼（`0 → 0.5 → 1 → 0`）无双道眼线与肤色横带（若提供 `eye_rig` 需同步验证锁头视线追踪与原画闭眼笑不被覆绘），切换表情及多段演出不强制插播眨眼；
+- 说话测试时嘴部停顿收口干净、句尾轻抬头（不逐音节晃头）、**零双嘴重影**，按住头顶揉头发可触发闭眼享受；
+- 若配置了独立 `ahoge` 呆毛或可开关 `extras`（光环/墨镜/场景），验证发根锁死、配件默认关闭、透明背景切换正常且旧角色（如 `aria`）无回归；
 - 「清记忆」可同步重置对话历史、笔记与羁绊值。
 
 ---
 
 ## 三、开源合规与安全自检命令（提交或分享前必跑）
 
-1. 私人实验角色（放于 `runtime/characters/<char_id>/` 与 `work/`）**严禁提交至公开 Git 仓库**；`.env` 与 `runtime/data/` 严禁提交。
+1. 私人实验角色（放于 `runtime/characters/<char_id>/` 与 `work/`，仅官方内置 `aria` 与 `shio` 受跟踪）**严禁提交至公开 Git 仓库**；`.env` 与 `runtime/data/` 严禁提交。
 2. 改动仓库代码或准备公开推送前，必须全部通过：
 ```bash
 python -B -m unittest discover -s tests -v

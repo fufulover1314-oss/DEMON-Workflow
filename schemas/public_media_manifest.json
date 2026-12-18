@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "description": "Approved public media inventory for DEMON-Workflow open-source release candidate. Procedural Aria assets are cross-verified by tools/audit_public_repo.py --verify-provenance.",
-  "file_count": 50,
+  "description": "Approved public media inventory for DEMON-Workflow open-source release. Procedural Aria assets (CC0-1.0 / MIT) are cross-verified by tools/audit_public_repo.py --verify-provenance; official original mascot Shio (CC-BY-NC-4.0) assets are SHA-256 verified against this manifest.",
+  "file_count": 116,
   "files": {
     "docs/images/aria_preview.png": {
       "sha256": "c130b488d4206b5a646e79b0f8ce3856dc9732e8040d0cf6f5520b5a0f21e510",
@@ -12,6 +12,36 @@
       "sha256": "ee6eed010a21385e440c98ee5b7ea032181c72804998c015fa4365670f755686",
       "bytes": 267374,
       "origin": "verified_v25_webgl2_screenshot"
+    },
+    "docs/images/shio_blink_compare.png": {
+      "sha256": "597c874603186278b0bee8407d0f0882d8c979c789e8fd35832db1a16373e2bf",
+      "bytes": 769733,
+      "origin": "verified_v3_webgl2_shio_showcase"
+    },
+    "docs/images/shio_expressions_9.png": {
+      "sha256": "4ae30bbed6fc4c2ab909cc90431c93c93f57c71b9a776daa0adfe98a85b39373",
+      "bytes": 754637,
+      "origin": "verified_v3_webgl2_shio_showcase"
+    },
+    "docs/images/shio_runtime_seaside.png": {
+      "sha256": "41a6ac3401282defe049f51fa07ae0cf8c081b9e857e7ed600cb50b485a40309",
+      "bytes": 514318,
+      "origin": "verified_v3_webgl2_shio_showcase"
+    },
+    "docs/images/shio_seaside_extras.gif": {
+      "sha256": "17a256b8c17af4cd086985df592b9ea29784f135bbd9eec302f5480321b9750d",
+      "bytes": 548686,
+      "origin": "verified_v3_webgl2_shio_showcase"
+    },
+    "docs/images/shio_x01_ahoge_pop.gif": {
+      "sha256": "26044143c8882189422d62a959de03a5221c5ab28eba53cb7d38482907aca4c4",
+      "bytes": 539855,
+      "origin": "verified_v3_webgl2_shio_showcase"
+    },
+    "docs/images/shio_yaw_turn.gif": {
+      "sha256": "0aa6fb1cb52c8e71164533bb4f4dd6b8db1a753996798c85796bfc6be0ee4087",
+      "bytes": 529835,
+      "origin": "verified_v3_webgl2_shio_showcase"
     },
     "examples/open_mascot_aria/layers/00_back_hair.png": {
       "sha256": "3ce9e2533da9b1a93f9c33897be2d02341803acd9833d3bc1b8bb280b6a58698",
@@ -252,6 +282,306 @@
       "sha256": "84b39a7f89c5a3c6fb4d174696af4abdeea106ac1d2f7c9af3ee713ab36849e4",
       "bytes": 106638,
       "origin": "procedural_aria_v25_runtime"
+    },
+    "runtime/characters/shio/assets/expressions/expr_upper_earned_smug_glance.png": {
+      "sha256": "1c0dd0938600b89880699c99473ad9380da77c3ed465cc636df4468ebe8f55b1",
+      "bytes": 369994,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/expr_upper_focused_report.png": {
+      "sha256": "73bf608035388aad7a0ba56c2ed6167ad3425fd9444ced35cf37c217aeb4dbc9",
+      "bytes": 368853,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/expr_upper_gentle_comfort_lean.png": {
+      "sha256": "c479dee45528278f8a7012d75ea6befb7f4f9c1736d6e2007b50c52fa648751d",
+      "bytes": 371099,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/expr_upper_headrub_melt.png": {
+      "sha256": "7814e212b6375e93822ae6d1ebc607c6bbea1f4381eb88eb221b61e71132cfba",
+      "bytes": 361195,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/expr_upper_pouty_protest.png": {
+      "sha256": "868ac66646ae2688c1955b68fa81dd5ac93d07ca44dfabdbc67ffb6fedd7d1cb",
+      "bytes": 372282,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/expr_upper_sleepy_soft_blink.png": {
+      "sha256": "c5cb0e72523e8e570a09af9c60e678d2e9c3c9978b135361ac439dbe957db556",
+      "bytes": 365016,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/expr_upper_sparkle_proud_beam.png": {
+      "sha256": "6fd8308a2fc9674c70f550fe9cd5e345067384e0351a92109d2fb446f9024046",
+      "bytes": 374552,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/expr_upper_startled_ahoge_pop.png": {
+      "sha256": "27aca7af11d2e9480b0f08bc3f716e2c8507da29ab6ef3ece130a7823c1ad3d1",
+      "bytes": 371206,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/earned_smug_glance_L_skin.png": {
+      "sha256": "a3e27020e3cb737f7cebbcc618985a7a5ee3e4626b53d0c19033a14e454fdad2",
+      "bytes": 22620,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/earned_smug_glance_R_skin.png": {
+      "sha256": "ba787e8f214d096b1e8ae11a90d14c939388509694140d191fcba3f2b59b8db6",
+      "bytes": 19926,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/focused_report_L_skin.png": {
+      "sha256": "3081f4f462a6595b0c8616ba60473d7088df52481ca2c26db8dd1ce2b4f610d5",
+      "bytes": 22490,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/focused_report_R_skin.png": {
+      "sha256": "78f92c86cd20aae242dab41d3c2d385b39e5e7b4cb285be348d406f3453fb4de",
+      "bytes": 19126,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/gentle_comfort_lean_L_skin.png": {
+      "sha256": "cba2347a238ade5e3211e5c03e351ce4ffb0430d85e919cf2dcd529070097c88",
+      "bytes": 22411,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/gentle_comfort_lean_R_skin.png": {
+      "sha256": "c62fc96dae095f3e82a26772802319ada3033954be9d1545b5f182b3a23d3955",
+      "bytes": 19782,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/pouty_protest_L_skin.png": {
+      "sha256": "1dc94af1ce94d8caa2a5907e196bfcadf832668b4517e6144f41c8a80d319e09",
+      "bytes": 21724,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/pouty_protest_R_skin.png": {
+      "sha256": "69ca98a244c1810a6bdc323a78129ec89f43f88d9e83ab96c6fc04b1768064e3",
+      "bytes": 18864,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/sleepy_soft_blink_L_skin.png": {
+      "sha256": "16805db554cda77959b6d55a71a5abed9f525e30f0b9b81e3c89a34bfbb9c000",
+      "bytes": 22735,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/sleepy_soft_blink_R_skin.png": {
+      "sha256": "a523e567c2ca03745964b7e2b227a28fbd5e7cbade670271a15bf0972ba0336a",
+      "bytes": 19540,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/sparkle_proud_beam_L_skin.png": {
+      "sha256": "da13e5cae64023a5d79395b49208924abd133a24f4ce4f346c85ac8453a952a0",
+      "bytes": 22426,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/sparkle_proud_beam_R_skin.png": {
+      "sha256": "925b54caeed4b64945f06778cc509e7653157727c50d9a65c69c5b920e20b0cd",
+      "bytes": 19508,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/startled_ahoge_pop_L_skin.png": {
+      "sha256": "b6b641d23f6e859fb13a3bc8a9051635010f82dcf4205e5515c97a9f9d94f24d",
+      "bytes": 21918,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/expressions/eye_rigs/startled_ahoge_pop_R_skin.png": {
+      "sha256": "faf0403f8e07ce318944eb35b5ebc126c5a090870868e8ff0922929635440e9f",
+      "bytes": 18799,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/extras/halo_back.png": {
+      "sha256": "a4b7b1399d425bb86febdfba234411b9a55b5ec3f28d2d18ec1b66c3aa5293c3",
+      "bytes": 36365,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/extras/halo_front.png": {
+      "sha256": "1206ed811efd2248930a9f73d3297d49c8f92f5fea993478179b2a6c88e5e2f5",
+      "bytes": 36700,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/extras/seaside_bg.png": {
+      "sha256": "945516007581206bc92600607daf4822a1d8d216ac5959fea253bf811a1af733",
+      "bytes": 206759,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/extras/seaside_palm_fg.png": {
+      "sha256": "5579412942d4b43db14529aa0cb4384254185a1224f19ae2b83385a2a0a4c904",
+      "bytes": 16797,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/extras/sunglasses.png": {
+      "sha256": "7c4b820ed8a8b634900a346276f2b550d655b36c20d6cf5037a86ba45bb4782e",
+      "bytes": 79382,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/ahoge.png": {
+      "sha256": "a5b1c5ed8c2486ba5049a98d9a80b63dcd2616c8045b194b11e4a61d935845a6",
+      "bytes": 450046,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/back_hair.png": {
+      "sha256": "12a3f4ee3918ac2cd8752c339dbf4a028751ab27db678bd34a4a76cb86c64041",
+      "bytes": 1180935,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/body.png": {
+      "sha256": "6abbcd5cbf68660cccf7311794d4a3c8c306e3141da8d3ee94a875ffb2ee5d79",
+      "bytes": 427599,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/brow_L.png": {
+      "sha256": "f043f919856a1051204ffa8aa4d1cb96e0b92bd0af6f52d9fe7412e728c48a88",
+      "bytes": 10106,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/brow_R.png": {
+      "sha256": "4681140e55f06c23799d5ce0e3c79943c203028737db02ea12659fa57a1b1fd6",
+      "bytes": 9970,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/ears.png": {
+      "sha256": "966e338f13a69d61d43487dc65ac089bf27bf566d14e8e0d560fc0896e707593",
+      "bytes": 33598,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/eye_closed_calm_L.png": {
+      "sha256": "26b37172834793347c62bca663673eb03cef6fa74b2dd27e098e948d21427479",
+      "bytes": 2564,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/eye_closed_calm_R.png": {
+      "sha256": "450cf5b801dc5ab414254abb512e7cd78c81f7e022bdf00de134d2b41bb2e7d3",
+      "bytes": 2573,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/eye_closed_happy_L.png": {
+      "sha256": "f7c2122b8702fe059334341701aa630abea3e50cce7e0d646a8d7fd5841de9d0",
+      "bytes": 2156,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/eye_closed_happy_R.png": {
+      "sha256": "a094593028046de998ef3380bdfcaff8a76137a3a124eebfd147ed06c4391a4f",
+      "bytes": 2160,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/front_hair.png": {
+      "sha256": "8eacb759ef96339c31f57b878a94b9075120b37210674462d1ff6f54a57d2a64",
+      "bytes": 464587,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/fx_sweat.png": {
+      "sha256": "5f0a07468a8236584b887dafe38ec42e9cdc6ad0ab14e97073a7ce2b70c0bb93",
+      "bytes": 1981,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/head_base.png": {
+      "sha256": "3f5214a59ccd671fe230abaf4c5155d4f01f4258701cfe1fb186bd09627fe514",
+      "bytes": 103108,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/headwear.png": {
+      "sha256": "f96b8d7ce258a8ac016a8b8c6c766ab0b21697112358a9e5bb953178fff5cbd4",
+      "bytes": 41209,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/iris_L.png": {
+      "sha256": "aedb7ea8f4112466ad18297c5422df4ba6c2e0f1d88b622b36bf772df90563d2",
+      "bytes": 15247,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/iris_R.png": {
+      "sha256": "39d241c8a059146877dd120035df63cb4eb4d791c50f25135e22d512163498bd",
+      "bytes": 15016,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/lash_lower_L.png": {
+      "sha256": "b079187036a4550772488aabc966f88dcc8920090ff2b0f6b74e72ceeaf2c774",
+      "bytes": 10092,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/lash_lower_R.png": {
+      "sha256": "490bc34d63732edb1846c228576325793710bf70882982eb1f84570f6701e7de",
+      "bytes": 10085,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/lash_upper_L.png": {
+      "sha256": "4406e0f27f01f3f05757cf5c9849075ca437cb4dd55fa5ed74bf12fac44a9c9a",
+      "bytes": 18274,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/lash_upper_R.png": {
+      "sha256": "a2d7c73b0587241fafc3267304ca28777612b4e3f16b9d3fab7668ef3e38c357",
+      "bytes": 18041,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_closed.png": {
+      "sha256": "5e19ab25023f6106b299ae598a03a2151bf46593fa4ff13b7530369c7729e88c",
+      "bytes": 751,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_grit.png": {
+      "sha256": "5e6157e9c75489022c747498833a0351581582d402e3ddbe686a76ae59d44a17",
+      "bytes": 1066,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_open_happy.png": {
+      "sha256": "60d023b8bf2e7cb29b1ea602bbfd36dc2f9e8335f26db00ceef25e753d83ae9c",
+      "bytes": 4471,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_open_shout.png": {
+      "sha256": "42a086e02f8633ad69d270cd72261701ecc757f7b9c8aca3ade9cc8a6da6a30d",
+      "bytes": 2980,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_open_soft.png": {
+      "sha256": "21d3b4713c3030fa3b031d9d8c5566a3f96849adf04e18074ba11b08c7b96d60",
+      "bytes": 2501,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_parted.png": {
+      "sha256": "dd231325bf4c3d7733c4bfb6973e24cdb0ea6fa72afb72a1628811929305c853",
+      "bytes": 1589,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_pout.png": {
+      "sha256": "5e6157e9c75489022c747498833a0351581582d402e3ddbe686a76ae59d44a17",
+      "bytes": 1066,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_small_o.png": {
+      "sha256": "6dc93c090057d69155916131b1c53207701b60e2e7ea724c4653478b947e6fd8",
+      "bytes": 2366,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_smile.png": {
+      "sha256": "28f07c76fb01a1a5f733a24c9e59afd913acf6989512bc8d126b156c8ea11e5e",
+      "bytes": 1083,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/mouth_smirk.png": {
+      "sha256": "cee62d8f889bb7652841ed92d6f4ebc38f2e4dfaa47e37f258f59529e6f67714",
+      "bytes": 1629,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/sclera_L.png": {
+      "sha256": "856809edc8a8f568a41c4c3ecc47eb36a97161216083917d3c14a6dfead54f7c",
+      "bytes": 13022,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/assets/layers/sclera_R.png": {
+      "sha256": "fa8426fe1181d93e3654dcedcfd4af92d5e19b7ffdbb6bb478a54cfe94af068b",
+      "bytes": 13045,
+      "origin": "official_mascot_shio_cc_by_nc_4"
+    },
+    "runtime/characters/shio/stage0/face_anchor_512.png": {
+      "sha256": "74a22be3ee2a62eddf1d73ef0a42b1e7de254fd198ac62c25d8a3ea4e8d64e0b",
+      "bytes": 382568,
+      "origin": "official_mascot_shio_cc_by_nc_4"
     }
   }
 }

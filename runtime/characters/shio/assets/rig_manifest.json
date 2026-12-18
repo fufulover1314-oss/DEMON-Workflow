@@ -1,0 +1,410 @@
+{
+  "schema_version": 2,
+  "character_id": "shio",
+  "display_name": {
+    "zh": "小汐",
+    "en": "Shio"
+  },
+  "upscaler": "realesrgan-x4plus-anime (Vulkan)",
+  "canvas": {
+    "width": 1280,
+    "height": 1620
+  },
+  "face_rect": {
+    "x0": 415,
+    "y0": 437,
+    "w": 449,
+    "h": 435
+  },
+  "head_center": [
+    640,
+    650
+  ],
+  "chest_y": 1067,
+  "pivots": {
+    "neck": [
+      648,
+      852
+    ],
+    "body_bottom": [
+      630,
+      1619
+    ]
+  },
+  "cheeks": {
+    "L": [
+      536,
+      716
+    ],
+    "R": [
+      744,
+      712
+    ]
+  },
+  "brow_bounds": {
+    "L": {
+      "x0": 471,
+      "y0": 574,
+      "w": 132,
+      "h": 34,
+      "sign": -1
+    },
+    "R": {
+      "x0": 674,
+      "y0": 570,
+      "w": 131,
+      "h": 30,
+      "sign": 1
+    }
+  },
+  "eyes": {
+    "L": {
+      "center": [
+        543.5,
+        669.5
+      ],
+      "bbox": [
+        497,
+        649,
+        590,
+        690
+      ],
+      "upper_y": 649.0,
+      "lower_y": 690.0,
+      "blink_travel": 39.4,
+      "skin_rgb": [
+        253,
+        231,
+        228
+      ]
+    },
+    "R": {
+      "center": [
+        736.0,
+        665.5
+      ],
+      "bbox": [
+        691,
+        645,
+        781,
+        686
+      ],
+      "upper_y": 645.0,
+      "lower_y": 686.0,
+      "blink_travel": 39.4,
+      "skin_rgb": [
+        253,
+        231,
+        227
+      ]
+    }
+  },
+  "mouth": {
+    "box": [
+      596,
+      741,
+      96,
+      72
+    ],
+    "center": [
+      644,
+      766
+    ],
+    "visemes": {
+      "mouth_closed": "assets/layers/mouth_closed.png",
+      "mouth_smile": "assets/layers/mouth_smile.png",
+      "mouth_parted": "assets/layers/mouth_parted.png",
+      "mouth_small_o": "assets/layers/mouth_small_o.png",
+      "mouth_open_soft": "assets/layers/mouth_open_soft.png",
+      "mouth_open_happy": "assets/layers/mouth_open_happy.png",
+      "mouth_open_shout": "assets/layers/mouth_open_shout.png",
+      "mouth_grit": "assets/layers/mouth_grit.png",
+      "mouth_pout": "assets/layers/mouth_pout.png",
+      "mouth_smirk": "assets/layers/mouth_smirk.png"
+    }
+  },
+  "fx": {
+    "sweat": {
+      "path": "assets/layers/fx_sweat.png",
+      "box": [
+        479,
+        708,
+        32,
+        44
+      ]
+    },
+    "closed_eyes": {
+      "happy_L": "assets/layers/eye_closed_happy_L.png",
+      "happy_R": "assets/layers/eye_closed_happy_R.png",
+      "calm_L": "assets/layers/eye_closed_calm_L.png",
+      "calm_R": "assets/layers/eye_closed_calm_R.png",
+      "size": [
+        135,
+        74
+      ]
+    }
+  },
+  "meshes": [
+    {
+      "key": "back_hair",
+      "role": "back_hair",
+      "path": "assets/layers/back_hair.png",
+      "x0": 34,
+      "y0": 300,
+      "w": 1194,
+      "h": 1320,
+      "cols": 18,
+      "rows": 32,
+      "mat": 1,
+      "wire": [
+        0.22,
+        0.95,
+        0.65,
+        0.42
+      ]
+    },
+    {
+      "key": "body",
+      "role": "body",
+      "path": "assets/layers/body.png",
+      "x0": 252,
+      "y0": 719,
+      "w": 755,
+      "h": 901,
+      "cols": 18,
+      "rows": 24,
+      "mat": 2,
+      "wire": [
+        0.55,
+        0.72,
+        1.0,
+        0.35
+      ]
+    },
+    {
+      "key": "ears",
+      "role": "ears",
+      "path": "assets/layers/ears.png",
+      "x0": 425,
+      "y0": 641,
+      "w": 414,
+      "h": 122,
+      "cols": 10,
+      "rows": 8,
+      "mat": 0,
+      "wire": [
+        0.95,
+        0.75,
+        0.65,
+        0.4
+      ]
+    },
+    {
+      "key": "face",
+      "role": "face",
+      "path": "assets/layers/head_base.png",
+      "x0": 415,
+      "y0": 437,
+      "w": 449,
+      "h": 435,
+      "cols": 22,
+      "rows": 22,
+      "mat": 0,
+      "wire": [
+        0.95,
+        0.85,
+        0.45,
+        0.42
+      ]
+    },
+    {
+      "key": "ahoge",
+      "role": "ahoge",
+      "path": "assets/layers/ahoge.png",
+      "x0": 455,
+      "y0": 113,
+      "w": 305,
+      "h": 245,
+      "cols": 14,
+      "rows": 14,
+      "mat": 1,
+      "wire": [
+        1.0,
+        0.65,
+        0.92,
+        0.55
+      ]
+    },
+    {
+      "key": "front_hair",
+      "role": "front_hair",
+      "path": "assets/layers/front_hair.png",
+      "x0": 365,
+      "y0": 268,
+      "w": 536,
+      "h": 960,
+      "cols": 18,
+      "rows": 24,
+      "mat": 1,
+      "wire": [
+        0.5,
+        1.0,
+        0.45,
+        0.48
+      ]
+    },
+    {
+      "key": "headwear",
+      "role": "headwear",
+      "path": "assets/layers/headwear.png",
+      "x0": 392,
+      "y0": 445,
+      "w": 471,
+      "h": 192,
+      "cols": 14,
+      "rows": 10,
+      "mat": 2,
+      "wire": [
+        1.0,
+        0.35,
+        0.6,
+        0.45
+      ]
+    }
+  ],
+  "theme": {
+    "default_light": "daylight",
+    "accent_hex": "#66b2ff",
+    "rim_color": [
+      0.68,
+      0.88,
+      1.0
+    ],
+    "counter_rim_color": [
+      1.0,
+      0.72,
+      0.86
+    ],
+    "particle_primary": [
+      0.64,
+      0.86,
+      1.0
+    ],
+    "particle_secondary": [
+      1.0,
+      0.88,
+      0.46
+    ],
+    "particle_kind": "stardust",
+    "hair_sheen_rgb": [
+      0.9,
+      0.96,
+      1.0
+    ],
+    "light_preset": "daylight"
+  },
+  "stage0_anchor_box": [
+    384,
+    420,
+    512
+  ],
+  "motion_tuning": {
+    "yaw_depth_gain": 34.0,
+    "pitch_depth_gain": 20.0,
+    "foreshorten_x": 0.135,
+    "foreshorten_y": 0.068,
+    "face_dome": 0.38,
+    "front_hair_depth_base": 0.18,
+    "front_hair_depth_tip": 0.24,
+    "back_hair_depth": -0.36,
+    "headwear_foreshorten_scale": 0.28,
+    "yaw_tilt_ratio": 0.026,
+    "cheek_puff_radius": 62.0,
+    "cheek_puff_dx": 10.5,
+    "cheek_puff_dy": 3.0,
+    "cheek_puff_offset_x": 18.0,
+    "cheek_puff_offset_y": 24.0,
+    "speech_pause_rms": 0.013,
+    "speech_close_rate": 19.5,
+    "speech_end_nod_pitch": -0.048,
+    "speech_end_nod_bounce": -12.0
+  },
+  "ahoge": {
+    "root": [
+      624,
+      332
+    ],
+    "tip": [
+      685,
+      128
+    ],
+    "arc_radius": 225,
+    "idle_sway_rad": 0.045,
+    "idle_freq": 2.35,
+    "spring_stiffness": 98,
+    "spring_damping": 7.2,
+    "depth_z": 0.08
+  },
+  "extras": {
+    "halo": {
+      "label": "天使光环",
+      "default_enabled": false,
+      "anchor": [
+        606,
+        198
+      ],
+      "lag_stiffness": 28,
+      "lag_damping": 5.8,
+      "bob_amp": 5.5,
+      "bob_freq": 1.9,
+      "back": {
+        "key": "halo_back",
+        "path": "assets/extras/halo_back.png",
+        "x0": 346,
+        "y0": 88,
+        "w": 520,
+        "h": 220,
+        "insert_before": "ahoge"
+      },
+      "front": {
+        "key": "halo_front",
+        "path": "assets/extras/halo_front.png",
+        "x0": 346,
+        "y0": 88,
+        "w": 520,
+        "h": 220,
+        "insert_after": "ahoge"
+      }
+    },
+    "sunglasses": {
+      "label": "粉色墨镜",
+      "default_enabled": false,
+      "key": "sunglasses",
+      "path": "assets/extras/sunglasses.png",
+      "x0": 360,
+      "y0": 304,
+      "w": 560,
+      "h": 220,
+      "anchor": [
+        640,
+        414
+      ],
+      "depth_z": 0.24,
+      "insert_after": "headwear"
+    },
+    "scene": {
+      "label": "海边场景",
+      "default_enabled": false,
+      "background": "assets/extras/seaside_bg.png",
+      "foreground": "assets/extras/seaside_palm_fg.png",
+      "foreground_pivot": [
+        1280,
+        0
+      ],
+      "horizon_y": 1166,
+      "shimmer": true,
+      "backdrop_css": "linear-gradient(180deg, #51c5ff 0%, #6ee5ff 22%, #92edff 48%, #f8fcff 64%, #f8fcff 71.8%, #5dcff7 72.1%, #7de3fd 86%, #93edff 100%)",
+      "note": "Synthesized character-free clean-plate matching the original illustration's sampled palette & layout."
+    }
+  }
+}

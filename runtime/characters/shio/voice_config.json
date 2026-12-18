@@ -1,0 +1,176 @@
+{
+  "schema_version": "2.0.0",
+  "character_id": "shio",
+  "cloning_allowed": false,
+  "primary_engine": "edge_tts",
+  "fallback_engine": "mute",
+  "selected_voice_id": "edge_tts:zh-CN-XiaoyiNeural",
+  "edge_tts": {
+    "voice": "zh-CN-XiaoyiNeural",
+    "rate": "+6%",
+    "pitch": "+6Hz"
+  },
+  "voicevox": {
+    "base_url": "http://127.0.0.1:50021",
+    "endpoint": "http://127.0.0.1:50021",
+    "speaker_id": 2,
+    "speed_scale": 1.0,
+    "pitch_scale": 0.0,
+    "intonation_scale": 1.0,
+    "volume_scale": 1.0,
+    "credit_required": ""
+  },
+  "voice_profile": {
+    "summary": "自然清脆的幼态少女童声，音区偏高但不刺耳，语气真诚轻快，认真时节奏清晰收敛。",
+    "pitch": "high",
+    "timbre": "crisp",
+    "pace": "medium",
+    "energy": "high",
+    "age_feel": "young",
+    "language": "zh-CN",
+    "tags": [
+      "young",
+      "high_pitch",
+      "cute",
+      "crisp",
+      "bright",
+      "natural",
+      "lively",
+      "energetic",
+      "childlike",
+      "earnest",
+      "clear",
+      "not_shrill"
+    ],
+    "user_specified": [
+      "平常的自然清脆萝莉音",
+      "可爱幼态少女童声",
+      "自然不刺耳"
+    ],
+    "cloning_allowed": false,
+    "source": "user_fact"
+  },
+  "candidates": [
+    {
+      "id": "edge_tts:zh-CN-XiaoyiNeural",
+      "engine": "edge_tts",
+      "label": "晓伊（中文 · 轻快灵动女声）",
+      "voice": "zh-CN-XiaoyiNeural",
+      "speaker_id": null,
+      "language": "zh-CN",
+      "score": 107.0,
+      "ready": true,
+      "reasons": [
+        "语种精确匹配（zh-CN）",
+        "声线年龄感匹配（young）",
+        "音高匹配（high）",
+        "音质匹配（crisp）",
+        "能量感匹配（high）",
+        "标签命中：bright、crisp、energetic、high_pitch、lively"
+      ],
+      "recommended_prosody": {
+        "rate": "+6%",
+        "pitch": "+6Hz"
+      },
+      "credit_required": ""
+    },
+    {
+      "id": "edge_tts:zh-CN-YunxiaNeural",
+      "engine": "edge_tts",
+      "label": "云夏（中文 · 稚嫩轻快童声）",
+      "voice": "zh-CN-YunxiaNeural",
+      "speaker_id": null,
+      "language": "zh-CN",
+      "score": 72.5,
+      "ready": true,
+      "reasons": [
+        "语种精确匹配（zh-CN）",
+        "声线年龄感匹配（young）",
+        "音高匹配（high）",
+        "音质匹配（crisp）",
+        "能量感匹配（high）",
+        "标签命中：cute、lively、young"
+      ],
+      "recommended_prosody": {
+        "rate": "+6%",
+        "pitch": "+6Hz"
+      },
+      "credit_required": ""
+    },
+    {
+      "id": "edge_tts:en-US-AnaNeural",
+      "engine": "edge_tts",
+      "label": "Ana（英语 · 明亮稚嫩女声）",
+      "voice": "en-US-AnaNeural",
+      "speaker_id": null,
+      "language": "en-US",
+      "score": 62.0,
+      "ready": true,
+      "reasons": [
+        "声线年龄感匹配（young）",
+        "音高匹配（high）",
+        "音质匹配（crisp）",
+        "能量感匹配（high）",
+        "标签命中：bright、crisp、cute、young"
+      ],
+      "recommended_prosody": {
+        "rate": "+6%",
+        "pitch": "+6Hz"
+      },
+      "credit_required": ""
+    },
+    {
+      "id": "edge_tts:zh-CN-XiaoxiaoNeural",
+      "engine": "edge_tts",
+      "label": "晓晓（中文 · 自然温润女声）",
+      "voice": "zh-CN-XiaoxiaoNeural",
+      "speaker_id": null,
+      "language": "zh-CN",
+      "score": 59.0,
+      "ready": true,
+      "reasons": [
+        "语种精确匹配（zh-CN）",
+        "标签命中：clear、natural"
+      ],
+      "recommended_prosody": {
+        "rate": "+6%",
+        "pitch": "+8Hz"
+      },
+      "credit_required": ""
+    },
+    {
+      "id": "edge_tts:zh-TW-HsiaoChenNeural",
+      "engine": "edge_tts",
+      "label": "曉臻（中文 · 轻柔平和女声）",
+      "voice": "zh-TW-HsiaoChenNeural",
+      "speaker_id": null,
+      "language": "zh-TW",
+      "score": 42.5,
+      "ready": true,
+      "reasons": [
+        "同语系匹配（zh-TW）",
+        "标签命中：natural"
+      ],
+      "recommended_prosody": {
+        "rate": "+6%",
+        "pitch": "+8Hz"
+      },
+      "credit_required": ""
+    },
+    {
+      "id": "mute:silent",
+      "engine": "mute",
+      "label": "静音模式（仅口型同步，不调用任何语音服务）",
+      "voice": "",
+      "speaker_id": null,
+      "language": "any",
+      "score": 0.0,
+      "ready": true,
+      "reasons": [
+        "无语音服务或离线时安全静音兜底"
+      ],
+      "recommended_prosody": {},
+      "credit_required": ""
+    }
+  ]
+}

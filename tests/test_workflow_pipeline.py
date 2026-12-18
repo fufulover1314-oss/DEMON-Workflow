@@ -1730,6 +1730,67 @@ class TestDemonWorkflowPipeline(unittest.TestCase):
         )
         self.assertAlmostEqual(ch_rs["duration_s"], 3.3, places=2)  # 1.0 + 2.3
 
+    def test_27_runtime_motion_polish_and_shio_mascot_contracts(self):
+        # 1. Generic runtime files use strict LF, stay character-agnostic, and keep legacy fallback
+        for rel in ("runtime/index.html", "runtime/style.css", "runtime/v2_engine.js", "runtime/webgl_mesh.js"):
+            raw = (REPO_ROOT / rel).read_bytes()
+            self.assertNotIn(b"\r\n", raw, f"CRLF detected in {rel}")
+
+        js = (REPO_ROOT / "runtime" / "v2_engine.js").read_text(encoding="utf-8")
+        self.assertNotIn("shio", js.lower(), "v2_engine.js must not hardcode character id 'shio'")
+        self.assertNotIn("小汐", js, "v2_engine.js must not hardcode character name '小汐'")
+        for token in (
+            "DEFAULT_MOTION_TUNING",
+            "drawOverlayEyeRig(",
+            "drawOverlayBlink(",
+            "backdrop_css",
+            'role === "ahoge"',
+            'role === "rigid_accessory"',
+            "rebuildExtrasUI(",
+            "applyStageBackdropMode(",
+        ):
+            self.assertIn(token, js, f"Missing expected runtime token: {token}")
+        beat_block = js[js.index("_applyBeat(beat, holdDur)"):js.index("stepChoreographyTimeline(dt)")]
+        self.assertNotIn("triggerBlink", beat_block, "_applyBeat must not force a blink on beat switch")
+
+        gl_js = (REPO_ROOT / "runtime" / "webgl_mesh.js").read_text(encoding="utf-8")
+        self.assertIn("uMatType == 3", gl_js)
+        html = (REPO_ROOT / "runtime" / "index.html").read_text(encoding="utf-8")
+        for el_id in ('id="btn-autoblink"', 'id="btn-transparent"', 'id="extras-bar"'):
+            self.assertIn(el_id, html)
+
+        # 2. Official showcase mascot Shio is public-safe, clean, and all motion/extras assets exist
+        shio = REPO_ROOT / "runtime" / "characters" / "shio"
+        self.assertTrue((shio / "ASSET_LICENSE.md").is_file())
+        self.assertEqual(list(shio.glob("qa_v2_*.png")), [], "Scratch compiler QA PNGs must not live in runtime/characters/shio/")
+        prof = json.loads((shio / "character_profile.json").read_text(encoding="utf-8"))
+        self.assertTrue(prof.get("redistributable") is True)
+        self.assertEqual(prof.get("character_id"), "shio")
+        self.assertEqual(prof.get("license"), "CC-BY-NC-4.0")
+        self.assertFalse(prof.get("idle_and_proactivity", {}).get("proactive_enabled", True))
+
+        man = json.loads((shio / "assets" / "rig_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(man.get("character_id"), "shio")
+        self.assertIn("motion_tuning", man)
+        self.assertIn("ahoge", man)
+        self.assertIn("extras", man)
+        for ex_key in ("halo", "sunglasses", "scene"):
+            self.assertFalse(man["extras"][ex_key].get("default_enabled", True), f"Shio extra '{ex_key}' should default OFF")
+
+        erig = json.loads((shio / "expressions_rig.json").read_text(encoding="utf-8"))
+        self.assertEqual(erig.get("character_id"), "shio")
+        rigged = [k for k, v in erig["presets"].items() if v.get("eye_rig")]
+        self.assertGreaterEqual(len(rigged), 7)
+        for pk in rigged:
+            for side in ("L", "R"):
+                self.assertTrue((shio / erig["presets"][pk]["eye_rig"][side]["skin"]).is_file())
+        self.assertFalse(erig["presets"]["headrub_melt"].get("blinkable", True))
+
+        # 3. Legacy Aria remains cleanly compatible (no extras, no eye_rig, no motion_tuning override)
+        aria_man = json.loads((REPO_ROOT / "runtime" / "characters" / "aria" / "assets" / "rig_manifest.json").read_text(encoding="utf-8"))
+        self.assertNotIn("extras", aria_man)
+        self.assertNotIn("motion_tuning", aria_man)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

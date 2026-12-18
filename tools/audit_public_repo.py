@@ -4,7 +4,7 @@ Audits a candidate public repository directory to verify:
   1. Zero forbidden secret files (.env, *.key, *.pem, model weights) or hardcoded API keys
   2. Zero leaked personal host paths (e.g. C:\\Users\\...) or wrong character aliases
   3. Zero scattered private-marked JSON files (`"redistributable": false` or private-only license markers)
-  4. Zero unauthorized characters in `runtime/characters/` (only approved open demo `aria`)
+  4. Zero unauthorized characters in `runtime/characters/` (only approved official mascots `aria` & `shio`)
   5. Strict `character_id` consistency between `runtime/characters/<dir>/`, `rig_manifest.json`, and `expressions_rig.json`
   6. Every Character Pack passes strict `--require-public-safe` validation (non-empty SHA-256 manifest + open license)
   7. Every public image/PSD media file in the repository is registered in `schemas/public_media_manifest.json`
@@ -35,7 +35,7 @@ from pack_validator import validate_character_pack  # noqa: E402
 
 TEXT_EXTS = {".md", ".py", ".js", ".html", ".css", ".json", ".txt", ".yml", ".yaml", ".toml", ".sh", ".bat"}
 MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".psd", ".gif", ".bmp", ".mp3", ".wav", ".ogg"}
-APPROVED_PUBLIC_RUNTIME_CHARS = {"aria"}
+APPROVED_PUBLIC_RUNTIME_CHARS = {"aria", "shio"}
 
 FORBIDDEN_FILE_PATTERNS = [
     re.compile(r"^\.env(\.(?!example$|template$).+)?$", re.IGNORECASE),
@@ -253,6 +253,8 @@ def audit_repo(repo_root: Path, *, verify_provenance: bool = False, check_lf: bo
             cname = cdir.name
             if cname not in APPROVED_PUBLIC_RUNTIME_CHARS:
                 errors.append(f"Unapproved runtime character directory in public repo: runtime/characters/{cname}")
+            elif cname != "aria" and not (cdir / "ASSET_LICENSE.md").is_file():
+                errors.append(f"Missing ASSET_LICENSE.md in approved official mascot runtime/characters/{cname}")
             man_p = cdir / "assets" / "rig_manifest.json"
             if not man_p.is_file():
                 errors.append(f"Missing rig_manifest.json in runtime/characters/{cname}")
@@ -260,6 +262,17 @@ def audit_repo(repo_root: Path, *, verify_provenance: bool = False, check_lf: bo
                 mdata = json.loads(man_p.read_text(encoding="utf-8"))
                 if mdata.get("character_id") != cname:
                     errors.append(f"rig_manifest.json character_id '{mdata.get('character_id')}' != folder '{cname}'")
+                extras = mdata.get("extras") or {}
+                if isinstance(extras, dict):
+                    for ex_rel in (
+                        (extras.get("halo") or {}).get("back", {}).get("path"),
+                        (extras.get("halo") or {}).get("front", {}).get("path"),
+                        (extras.get("sunglasses") or {}).get("path"),
+                        (extras.get("scene") or {}).get("background"),
+                        (extras.get("scene") or {}).get("foreground"),
+                    ):
+                        if ex_rel and not (cdir / ex_rel).is_file():
+                            errors.append(f"rig_manifest.json extras references missing file '{ex_rel}' in {cname}")
             erig_p = cdir / "expressions_rig.json"
             if erig_p.is_file():
                 edata = json.loads(erig_p.read_text(encoding="utf-8"))
@@ -269,6 +282,12 @@ def audit_repo(repo_root: Path, *, verify_provenance: bool = False, check_lf: bo
                     ov = pv.get("overlay")
                     if ov and not (cdir / ov).is_file():
                         errors.append(f"expressions_rig.json preset '{pk}' references missing overlay '{ov}'")
+                    er = pv.get("eye_rig") or {}
+                    if isinstance(er, dict):
+                        for side in ("L", "R"):
+                            sk = (er.get(side) or {}).get("skin")
+                            if sk and not (cdir / sk).is_file():
+                                errors.append(f"expressions_rig.json preset '{pk}' references missing eye_rig skin '{sk}'")
 
     # Optional runtime/data leftover check
     if (repo_root / "runtime" / "data").exists():
